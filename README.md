@@ -41,17 +41,25 @@ minimising — it keeps mute, camera and share fully working.
 ### Unpinned buttons
 
 Zoom's toolbar is configurable. Microphone, camera and end/leave are always present, but
-everything in between — participants, chat, reactions, share, recording — can be removed into
-Zoom's **More** panel.
+participants, chat, reactions, share and recording can each be removed into Zoom's **More**
+panel.
 
-The plugin handles both: it looks on the toolbar first, and if the control is not there it
-opens the **More** panel and activates it from inside. Once a control is active, Zoom promotes
-it onto the toolbar by itself for as long as it stays active — so a recording started through
-the panel can be stopped straight from the toolbar.
+The plugin handles both. For every one of those it looks on the toolbar first and, if the
+control is not there, opens the **More** panel and activates it from inside — so they work
+pinned or unpinned.
+
+Two things worth knowing about unpinned controls:
+
+- **Zoom keeps only one unpinned control on the toolbar at a time.** After you use one it
+  appears alongside the pinned buttons for the rest of the session, but using a second one
+  puts the first back in the panel. The plugin does not assume a promoted button is still
+  there; it re-checks every time and falls back to the panel when it is gone.
+- **A control that is currently active is always shown**, so a recording started through the
+  panel can be stopped straight from the toolbar.
 
 One caveat: toolbar buttons are matched on the keyboard accelerator in their label, which does
 not change with language, whereas entries in the **More** panel carry no accelerator and have
-to be matched on their visible name. Reaching an unpinned control is therefore English-only —
+to be matched on their visible name. Reaching an *unpinned* control is therefore English-only —
 pin the button, or use the keyboard shortcut fallback, if Zoom runs in another language.
 
 ### Keyboard shortcut fallback
@@ -66,16 +74,16 @@ cannot observe whether it worked, so state may briefly disagree until Zoom is vi
 
 ## Actions
 
-| Action | Bindable variable | Floating window |
-|---|---|---|
-| Toggle Mute | `zoom_is_muted` | ✅ |
-| Toggle Camera | `zoom_is_video_on` | ✅ |
-| Share Screen | | ✅ |
-| Toggle Recording | `zoom_is_recording` | via **More** |
-| Toggle Participants | | — |
-| Toggle Chat | | — |
-| Open Reactions | | — |
-| End Meeting | | — |
+| Action | Bindable variable | Floating window | If unpinned |
+|---|---|---|---|
+| Toggle Mute | `zoom_is_muted` | ✅ | always pinned |
+| Toggle Camera | `zoom_is_video_on` | ✅ | always pinned |
+| End Meeting | | — | always pinned |
+| Share Screen | | ✅ | via **More** |
+| Toggle Recording | `zoom_is_recording` | — | via **More** |
+| Toggle Participants | | — | via **More** |
+| Toggle Chat | | — | via **More** |
+| Open Reactions | | — | via **More** |
 
 `End Meeting` opens Zoom's confirmation prompt rather than leaving immediately, and
 `Open Reactions` opens the reactions panel rather than sending a specific reaction.

@@ -118,8 +118,13 @@ namespace FuSan21.MacroDeck.Zoom
                 // Not on the toolbar: the user has not pinned it. Zoom's "More" panel is a
                 // customisation surface, but its entries can still be activated, and Zoom
                 // then promotes the control onto the toolbar while it stays active.
-                if (surface.HasWindow && control.OverflowName != null &&
-                    surface.ActivateFromOverflow(ZoomControls.OverflowToken, control.OverflowName, description))
+                //
+                // Only one unpinned control occupies that temporary slot at a time, so
+                // reaching a second one pushes the first back into the panel. Nothing to do
+                // about that beyond never assuming a promoted button is still there — the
+                // element cache re-resolves once the old one dies.
+                if (surface.HasWindow && control.OverflowNames.Length > 0 &&
+                    surface.ActivateFromOverflow(ZoomControls.OverflowToken, control.OverflowNames, description))
                 {
                     Poll();
                     return true;

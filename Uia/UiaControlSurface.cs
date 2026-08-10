@@ -164,7 +164,7 @@ namespace FuSan21.MacroDeck.Zoom.Uia
         /// listed as "not pinned" — but activating one still performs the action, and Zoom
         /// then promotes it onto the toolbar for as long as it stays active.
         /// </summary>
-        public bool ActivateFromOverflow(string overflowToken, string itemName, string description)
+        public bool ActivateFromOverflow(string overflowToken, string[] itemNames, string description)
         {
             var overflow = FindActionable(overflowToken);
             if (overflow == null)
@@ -185,19 +185,22 @@ namespace FuSan21.MacroDeck.Zoom.Uia
 
                 foreach (var root in _roots)
                 {
-                    var item = SearchByNamePrefix(root, itemName, 0, 16);
-                    if (item == null)
+                    foreach (var itemName in itemNames)
                     {
-                        continue;
-                    }
+                        var item = SearchByNamePrefix(root, itemName, 0, 16);
+                        if (item == null)
+                        {
+                            continue;
+                        }
 
-                    if (Activate(item, description))
-                    {
-                        PluginInstance.Logger.Info("Activated '{0}' from Zoom's \"More\" panel", description);
-                        return true;
-                    }
+                        if (Activate(item, description))
+                        {
+                            PluginInstance.Logger.Info("Activated '{0}' from Zoom's \"More\" panel", description);
+                            return true;
+                        }
 
-                    return false;
+                        return false;
+                    }
                 }
             }
 

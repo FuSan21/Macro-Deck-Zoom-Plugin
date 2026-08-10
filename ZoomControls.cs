@@ -27,16 +27,18 @@ namespace FuSan21.MacroDeck.Zoom
         public bool AvailableInFloatView { get; }
 
         /// <summary>
-        /// Label prefix of this control's entry in Zoom's "More" panel, used when the user
-        /// has not pinned it to the toolbar. Null for controls that are always present.
+        /// Label prefixes to look for in Zoom's "More" panel when the control is not on the
+        /// toolbar. Empty for controls that are always present.
         ///
-        /// Unlike <see cref="Token"/> this is the visible word, so it changes with the
-        /// display language — the panel's entries carry no accelerator to match on.
+        /// Several candidates are allowed because, unlike <see cref="Token"/>, these are the
+        /// visible words: they change with the display language, and Zoom does not always
+        /// word the panel entry the same way as the toolbar button. Only "Record" has been
+        /// confirmed against a live client; the rest are the toolbar wording.
         /// </summary>
-        public string OverflowName { get; }
+        public string[] OverflowNames { get; }
 
         public ZoomControl(string token, byte key, bool alt = true, bool ctrl = false, bool shift = false,
-            bool availableInFloatView = false, string overflowName = null)
+            bool availableInFloatView = false, params string[] overflowNames)
         {
             Token = token;
             Key = key;
@@ -44,7 +46,7 @@ namespace FuSan21.MacroDeck.Zoom
             Ctrl = ctrl;
             Shift = shift;
             AvailableInFloatView = availableInFloatView;
-            OverflowName = overflowName;
+            OverflowNames = overflowNames ?? new string[0];
         }
     }
 
@@ -63,16 +65,27 @@ namespace FuSan21.MacroDeck.Zoom
         /// <summary>Marks an in-progress recording, wherever Zoom shows it.</summary>
         public const string RecordingActiveFragment = "recording is on";
 
-        public static readonly ZoomControl Record =
-            new ZoomControl("Alt+R", 0x52, overflowName: "Record");
-
+        // Microphone, camera and end/leave are always on the toolbar, so they need no
+        // overflow entry. Everything in between can be unpinned into the "More" panel.
         public static readonly ZoomControl Mute = new ZoomControl("Alt+A", 0x41, availableInFloatView: true);
         public static readonly ZoomControl Video = new ZoomControl("Alt+V", 0x56, availableInFloatView: true);
-        public static readonly ZoomControl Share = new ZoomControl("Alt+S", 0x53, availableInFloatView: true);
-        public static readonly ZoomControl Participants = new ZoomControl("Alt+U", 0x55);
-        public static readonly ZoomControl Chat = new ZoomControl("Alt+H", 0x48);
-        public static readonly ZoomControl React = new ZoomControl("Ctrl+Shift+Y", 0x59, alt: false, ctrl: true, shift: true);
         public static readonly ZoomControl End = new ZoomControl("Alt+Q", 0x51);
+
+        public static readonly ZoomControl Record =
+            new ZoomControl("Alt+R", 0x52, overflowNames: "Record");
+
+        public static readonly ZoomControl Share =
+            new ZoomControl("Alt+S", 0x53, availableInFloatView: true, overflowNames: "Share");
+
+        public static readonly ZoomControl Participants =
+            new ZoomControl("Alt+U", 0x55, overflowNames: "Participants");
+
+        public static readonly ZoomControl Chat =
+            new ZoomControl("Alt+H", 0x48, overflowNames: "Chat");
+
+        public static readonly ZoomControl React =
+            new ZoomControl("Ctrl+Shift+Y", 0x59, alt: false, ctrl: true, shift: true,
+                overflowNames: new[] { "React", "Reaction" });
     }
 
     /// <summary>Snapshot of the current Zoom meeting.</summary>
