@@ -99,5 +99,6 @@ so controls are found by matching the keyboard accelerator that Zoom embeds in e
 label (`Alt+A`, `Alt+V`, `Alt+S`, …). That token is identical in the full and floating windows
 and does not change with the display language, unlike the visible words.
 
-State is read from Zoom's video pane, which reports mute and camera status without the toolbar
-needing to be visible.
+State is read from the toolbar buttons' own labels. A button always describes *you*, whereas
+every participant has a video tile carrying their own state — and the tile Zoom renders first
+belongs to whoever is currently speaking, not to you.

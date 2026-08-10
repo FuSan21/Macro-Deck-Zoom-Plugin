@@ -43,12 +43,6 @@ namespace FuSan21.MacroDeck.Zoom
         public const string FullWindowClass = "ConfMultiTabContentWndClass";
         public const string FloatWindowClass = "ZPFloatVideoWndClass";
 
-        /// <summary>
-        /// The pane that reports mute and camera state. Present in both views and readable
-        /// without the toolbar being visible, which makes it the only reliable state source.
-        /// </summary>
-        public const string StatePaneClass = "VideoRenderWndClass";
-
         public static readonly ZoomControl Mute = new ZoomControl("Alt+A", 0x41, availableInFloatView: true);
         public static readonly ZoomControl Video = new ZoomControl("Alt+V", 0x56, availableInFloatView: true);
         public static readonly ZoomControl Share = new ZoomControl("Alt+S", 0x53, availableInFloatView: true);
@@ -93,52 +87,99 @@ namespace FuSan21.MacroDeck.Zoom
     }
 
     /// <summary>
-    /// Parses Zoom's video pane label, which looks like:
+    /// Derives state from the toolbar buttons' own labels.
     ///
-    ///   "Video content Fuad Hasan(Host, me), Computer audio muted,Video on, Active speaker"
+    /// The buttons are read rather than the video tiles because a button always describes
+    /// the local user, whereas every participant has a video tile carrying their own state
+    /// and the one Zoom renders first belongs to the active speaker. Reading tiles looks
+    /// correct in a solo meeting and reports the wrong person's mute state as soon as
+    /// anyone else joins.
     ///
-    /// Anchored patterns are used rather than substring checks for two reasons: "unmuted"
-    /// contains "muted", so a naive Contains inverts the mute state; and the label gains and
-    /// loses trailing segments such as ", Active speaker" depending on what is happening.
+    /// Two label styles have to be handled, because the full meeting window and the
+    /// floating window word things differently:
+    ///
+    ///   full  : "Mute, currently unmuted, Alt+A, …"   "Start my video, Alt+V"
+    ///   float : "Unmute my audio (Alt+A). Or you …"   "Start video (Alt+V)"
+    ///
+    /// The explicit "currently (un)muted" phrasing is preferred when present. Otherwise the
+    /// verb is used: a button offering to *unmute* means you are currently muted.
     /// </summary>
     internal static class ZoomStateParser
     {
-        private static readonly Regex MutePattern =
-            new Regex(@"audio\s+(?<state>un)?muted", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        // Word boundaries matter: "unmuted" contains "muted", and "Unmute" contains "mute",
+        // so unanchored checks invert the result.
+        private static readonly Regex ExplicitMute =
+            new Regex(@"currently\s+(?<un>un)?muted\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        private static readonly Regex VideoPattern =
-            new Regex(@"video\s+(?<state>on|off)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex UnmuteVerb =
+            new Regex(@"\bunmute\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        public static bool TryParse(string paneName, out bool isMuted, out bool isVideoOn)
+        private static readonly Regex MuteVerb =
+            new Regex(@"\bmute\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex StopVideoVerb =
+            new Regex(@"\bstop\b[^,.]*\bvideo\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex StartVideoVerb =
+            new Regex(@"\bstart\b[^,.]*\bvideo\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>Reads mute state from the microphone button's label.</summary>
+        public static bool TryParseMute(string label, out bool isMuted)
         {
             isMuted = false;
+
+            if (string.IsNullOrWhiteSpace(label))
+            {
+                return false;
+            }
+
+            var explicitMatch = ExplicitMute.Match(label);
+            if (explicitMatch.Success)
+            {
+                isMuted = !explicitMatch.Groups["un"].Success;
+                return true;
+            }
+
+            // Fall back to the offered action: "Unmute…" means currently muted.
+            if (UnmuteVerb.IsMatch(label))
+            {
+                isMuted = true;
+                return true;
+            }
+
+            if (MuteVerb.IsMatch(label))
+            {
+                isMuted = false;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Reads camera state from the video button's label.</summary>
+        public static bool TryParseVideo(string label, out bool isVideoOn)
+        {
             isVideoOn = false;
 
-            if (string.IsNullOrWhiteSpace(paneName))
+            if (string.IsNullOrWhiteSpace(label))
             {
                 return false;
             }
 
-            var mute = MutePattern.Match(paneName);
-            var video = VideoPattern.Match(paneName);
-
-            if (!mute.Success && !video.Success)
+            // "Stop my video" is only offered while the camera is running.
+            if (StopVideoVerb.IsMatch(label))
             {
-                return false;
+                isVideoOn = true;
+                return true;
             }
 
-            if (mute.Success)
+            if (StartVideoVerb.IsMatch(label))
             {
-                // The "un" group only participates when the label says "unmuted".
-                isMuted = !mute.Groups["state"].Success;
+                isVideoOn = false;
+                return true;
             }
 
-            if (video.Success)
-            {
-                isVideoOn = string.Equals(video.Groups["state"].Value, "on", StringComparison.OrdinalIgnoreCase);
-            }
-
-            return true;
+            return false;
         }
     }
 }

@@ -105,25 +105,25 @@ namespace FuSan21.MacroDeck.Zoom.Uia
         }
 
         /// <summary>
-        /// Reads the name of the first element whose class matches, used for Zoom's video
-        /// pane — the one place that reports mute and camera state without the toolbar.
+        /// The current label of a control, which is where Zoom encodes the local user's
+        /// state. Uses the same cache as <see cref="Invoke"/>, so a control captured while
+        /// the toolbar was visible keeps reporting its label after the toolbar hides.
         /// </summary>
-        public string ReadNameByClass(string className)
+        public string ReadName(string token)
         {
-            foreach (var root in _roots)
+            var element = Find(token);
+            if (element == null)
             {
-                var hit = SearchByClass(root, className, 0, 14);
-                if (hit != null)
-                {
-                    var name = Safe(() => hit.Name);
-                    if (!string.IsNullOrEmpty(name))
-                    {
-                        return name;
-                    }
-                }
+                return null;
             }
 
-            return null;
+            var name = Safe(() => element.Name);
+            if (string.IsNullOrEmpty(name))
+            {
+                _cache.Remove(token);
+            }
+
+            return name;
         }
 
         public bool Invoke(string token, string description)
@@ -179,31 +179,6 @@ namespace FuSan21.MacroDeck.Zoom.Uia
             foreach (var child in Children(element))
             {
                 var hit = Search(child, token, depth + 1, maxDepth);
-                if (hit != null)
-                {
-                    return hit;
-                }
-            }
-
-            return null;
-        }
-
-        private static AutomationElement SearchByClass(AutomationElement element, string className, int depth, int maxDepth)
-        {
-            if (depth > maxDepth || element == null)
-            {
-                return null;
-            }
-
-            var actual = Safe(() => element.ClassName);
-            if (!string.IsNullOrEmpty(actual) && actual.IndexOf(className, StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return element;
-            }
-
-            foreach (var child in Children(element))
-            {
-                var hit = SearchByClass(child, className, depth + 1, maxDepth);
                 if (hit != null)
                 {
                     return hit;

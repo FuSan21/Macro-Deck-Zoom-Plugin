@@ -164,10 +164,32 @@ namespace FuSan21.MacroDeck.Zoom
 
                 if (surface.HasWindow)
                 {
-                    var paneName = surface.ReadNameByClass(ZoomControls.StatePaneClass);
-                    if (ZoomStateParser.TryParse(paneName, out var muted, out var videoOn))
+                    // State is read from the buttons themselves: a button always describes
+                    // the local user, unlike the video tiles, where the first one belongs
+                    // to whoever is speaking.
+                    var muteLabel = surface.ReadName(ZoomControls.Mute.Token);
+                    var videoLabel = surface.ReadName(ZoomControls.Video.Token);
+
+                    var haveMute = ZoomStateParser.TryParseMute(muteLabel, out var muted);
+                    var haveVideo = ZoomStateParser.TryParseVideo(videoLabel, out var videoOn);
+
+                    if (haveMute || haveVideo)
                     {
-                        state = new ZoomState { InMeeting = true, IsMuted = muted, IsVideoOn = videoOn };
+                        state = new ZoomState
+                        {
+                            InMeeting = true,
+                            IsMuted = muted,
+                            IsVideoOn = videoOn,
+                            // The toolbar is hidden and nothing was cached yet, so only
+                            // part of the picture is available.
+                            Obscured = !(haveMute && haveVideo)
+                        };
+                    }
+                    else
+                    {
+                        // Controls exist but carry no readable labels — the toolbar has
+                        // never been shown. Report unknown rather than inventing a state.
+                        state = new ZoomState { InMeeting = true, Obscured = true };
                     }
                 }
                 else if (NativeMethods.HasMinimisedWindow(ZoomControls.FullWindowClass))
