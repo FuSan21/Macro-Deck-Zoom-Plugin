@@ -3,6 +3,7 @@ using FlaUI.UIA3;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace FuSan21.MacroDeck.Zoom.Uia
 {
@@ -26,8 +27,31 @@ namespace FuSan21.MacroDeck.Zoom.Uia
         private readonly UIA3Automation _automation = new UIA3Automation();
         private readonly Dictionary<string, AutomationElement> _cache = new Dictionary<string, AutomationElement>();
 
+        private readonly Dictionary<string, Regex> _tokenPatterns = new Dictionary<string, Regex>();
+
         private List<AutomationElement> _roots = new List<AutomationElement>();
         private List<IntPtr> _rootHandles = new List<IntPtr>();
+
+        /// <summary>
+        /// Matches an accelerator as a whole token rather than as a substring.
+        ///
+        /// This matters because Zoom's accelerators nest: "Alt+Shift+S" begins with the
+        /// characters of "Alt+S". During a share the toolbar carries both
+        /// "New share (Alt+Shift+S)" and "Stop share (Alt+S)", and the former comes first
+        /// in the tree — so a substring match would start another share when asked to stop
+        /// one. Requiring a word boundary after the token rules that out.
+        /// </summary>
+        private Regex PatternFor(string token)
+        {
+            if (!_tokenPatterns.TryGetValue(token, out var pattern))
+            {
+                pattern = new Regex(Regex.Escape(token) + @"(?![0-9A-Za-z+])",
+                    RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                _tokenPatterns[token] = pattern;
+            }
+
+            return pattern;
+        }
 
         /// <param name="windowClasses">
         /// Window class fragments to search, in priority order. Zoom shows either the full
@@ -93,7 +117,7 @@ namespace FuSan21.MacroDeck.Zoom.Uia
 
             foreach (var root in _roots)
             {
-                var hit = Search(root, token, 0, 14);
+                var hit = Search(root, PatternFor(token), 0, 14);
                 if (hit != null)
                 {
                     _cache[token] = hit;
@@ -257,7 +281,7 @@ namespace FuSan21.MacroDeck.Zoom.Uia
         {
             foreach (var root in _roots)
             {
-                var hit = SearchActionable(root, token, 0, 16);
+                var hit = SearchActionable(root, PatternFor(token), 0, 16);
                 if (hit != null)
                 {
                     return hit;
@@ -267,7 +291,7 @@ namespace FuSan21.MacroDeck.Zoom.Uia
             return null;
         }
 
-        private static AutomationElement SearchActionable(AutomationElement element, string token, int depth, int maxDepth)
+        private static AutomationElement SearchActionable(AutomationElement element, Regex pattern, int depth, int maxDepth)
         {
             if (depth > maxDepth || element == null)
             {
@@ -275,7 +299,7 @@ namespace FuSan21.MacroDeck.Zoom.Uia
             }
 
             var name = Safe(() => element.Name);
-            if (!string.IsNullOrEmpty(name) && name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
+            if (!string.IsNullOrEmpty(name) && pattern.IsMatch(name))
             {
                 var type = Safe(() => element.ControlType.ToString());
                 if (type == "MenuItem" || type == "Button" || type == "TabItem")
@@ -294,7 +318,7 @@ namespace FuSan21.MacroDeck.Zoom.Uia
 
             foreach (var child in Children(element))
             {
-                var hit = SearchActionable(child, token, depth + 1, maxDepth);
+                var hit = SearchActionable(child, pattern, depth + 1, maxDepth);
                 if (hit != null)
                 {
                     return hit;
@@ -342,7 +366,7 @@ namespace FuSan21.MacroDeck.Zoom.Uia
             }
         }
 
-        private static AutomationElement Search(AutomationElement element, string token, int depth, int maxDepth)
+        private static AutomationElement Search(AutomationElement element, Regex pattern, int depth, int maxDepth)
         {
             if (depth > maxDepth || element == null)
             {
@@ -350,14 +374,14 @@ namespace FuSan21.MacroDeck.Zoom.Uia
             }
 
             var name = Safe(() => element.Name);
-            if (!string.IsNullOrEmpty(name) && name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
+            if (!string.IsNullOrEmpty(name) && pattern.IsMatch(name))
             {
                 return element;
             }
 
             foreach (var child in Children(element))
             {
-                var hit = Search(child, token, depth + 1, maxDepth);
+                var hit = Search(child, pattern, depth + 1, maxDepth);
                 if (hit != null)
                 {
                     return hit;

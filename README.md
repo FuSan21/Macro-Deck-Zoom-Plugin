@@ -79,7 +79,7 @@ cannot observe whether it worked, so state may briefly disagree until Zoom is vi
 | Toggle Mute | `zoom_is_muted` | ✅ | always pinned |
 | Toggle Camera | `zoom_is_video_on` | ✅ | always pinned |
 | End Meeting | | — | always pinned |
-| Share Screen | | ✅ | via **More** |
+| Share Screen | `zoom_is_sharing` | ✅ | via **More** |
 | Toggle Recording | `zoom_is_recording` | — | via **More** |
 | Toggle Participants | | — | via **More** |
 | Toggle Chat | | — | via **More** |
@@ -90,7 +90,8 @@ cannot observe whether it worked, so state may briefly disagree until Zoom is vi
 
 ## Variables
 
-`zoom_in_meeting`, `zoom_is_muted`, `zoom_is_video_on`, `zoom_is_recording`, `zoom_obscured`
+`zoom_in_meeting`, `zoom_is_muted`, `zoom_is_video_on`, `zoom_is_recording`, `zoom_is_sharing`,
+`zoom_obscured`
 
 `zoom_obscured` is true when a meeting is running but Zoom is minimised, so its state cannot
 be read. It lets a button show "unknown" rather than a stale value.
@@ -110,7 +111,8 @@ platform currently holding them — so leaving a Zoom meeting will not stomp on 
 ## Events
 
 **Zoom meeting state changed** — fires when a tracked field changes, with the field name as the
-event parameter (`in_meeting`, `is_muted`, `is_video_on`, `is_recording`, `obscured`).
+event parameter (`in_meeting`, `is_muted`, `is_video_on`, `is_recording`, `is_sharing`,
+`obscured`).
 
 ## Turning it off
 
