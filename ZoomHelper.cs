@@ -115,6 +115,15 @@ namespace FuSan21.MacroDeck.Zoom
                     return true;
                 }
 
+                // Not on the toolbar — the user may have moved it into Zoom's "More" menu,
+                // whose entries only exist in the automation tree once it is opened.
+                if (surface.HasWindow && control.OverflowName != null &&
+                    surface.InvokeFromOverflow(ZoomControls.OverflowToken, control.OverflowName, description))
+                {
+                    Poll();
+                    return true;
+                }
+
                 return FallBackToShortcut(control, description);
             }
             catch (Exception ex)

@@ -55,6 +55,7 @@ namespace FuSan21.MacroDeck.Zoom
                     new ToggleMuteAction(),
                     new ToggleVideoAction(),
                     new ToggleShareAction(),
+                    new ToggleRecordingAction(),
                     new ToggleParticipantsAction(),
                     new ToggleChatAction(),
                     new OpenReactionsAction(),

@@ -38,6 +38,21 @@ set of controls in each.
 accessibility information entirely at that point. Use the small floating window instead of
 minimising — it keeps mute, camera and share fully working.
 
+### The "More" menu
+
+Zoom's toolbar is configurable, and any button you remove from it moves into the **More**
+overflow menu. Microphone, camera and end/leave are always on the toolbar; everything in
+between — participants, chat, reactions, share, recording — can be hidden there.
+
+The plugin handles both. It looks on the toolbar first and, if the control is not there,
+opens the **More** menu and activates it from inside. A feature that is currently active
+(recording, for instance) is shown on the toolbar regardless of pinning.
+
+One caveat: toolbar buttons are matched on the keyboard accelerator in their label, which does
+not change with language, but entries inside the **More** menu carry no accelerator and have to
+be matched on their visible name. Overflow entries are therefore English-only for now — pin the
+button, or use the keyboard shortcut fallback, if Zoom is running in another language.
+
 ### Keyboard shortcut fallback
 
 The configuration has an optional **Fall back to keyboard shortcuts** switch. When a control
@@ -55,6 +70,7 @@ cannot observe whether it worked, so state may briefly disagree until Zoom is vi
 | Toggle Mute | `zoom_is_muted` | ✅ |
 | Toggle Camera | `zoom_is_video_on` | ✅ |
 | Share Screen | | ✅ |
+| Toggle Recording | | via **More** |
 | Toggle Participants | | — |
 | Toggle Chat | | — |
 | Open Reactions | | — |
