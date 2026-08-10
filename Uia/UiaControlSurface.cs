@@ -156,6 +156,215 @@ namespace FuSan21.MacroDeck.Zoom.Uia
             }
         }
 
+        /// <summary>
+        /// Opens Zoom's "More" panel and activates the entry whose label starts with
+        /// <paramref name="itemName"/>, for a control the user has not pinned.
+        ///
+        /// The panel is Zoom's toolbar customisation surface — its entries are TabItems
+        /// listed as "not pinned" — but activating one still performs the action, and Zoom
+        /// then promotes it onto the toolbar for as long as it stays active.
+        /// </summary>
+        public bool ActivateFromOverflow(string overflowToken, string itemName, string description)
+        {
+            var overflow = FindActionable(overflowToken);
+            if (overflow == null)
+            {
+                PluginInstance.Logger.Warning("Cannot open Zoom's \"More\" panel for '{0}'", description);
+                return false;
+            }
+
+            if (!Activate(overflow, "More panel"))
+            {
+                return false;
+            }
+
+            // The panel animates in, so the entry is reliably absent on the first look.
+            for (var attempt = 0; attempt < 8; attempt++)
+            {
+                System.Threading.Thread.Sleep(150);
+
+                foreach (var root in _roots)
+                {
+                    var item = SearchByNamePrefix(root, itemName, 0, 16);
+                    if (item == null)
+                    {
+                        continue;
+                    }
+
+                    if (Activate(item, description))
+                    {
+                        PluginInstance.Logger.Info("Activated '{0}' from Zoom's \"More\" panel", description);
+                        return true;
+                    }
+
+                    return false;
+                }
+            }
+
+            PluginInstance.Logger.Warning("'{0}' was not found in Zoom's \"More\" panel", description);
+            return false;
+        }
+
+        /// <summary>
+        /// Activates an element, trying Invoke first and falling back to the legacy default
+        /// action.
+        ///
+        /// SelectionItem.Select() is deliberately never used. Overflow entries are TabItems
+        /// that support only SelectionItem, and Select reports success while merely
+        /// highlighting the entry — the action never happens. DoDefaultAction goes through
+        /// the same handler a real mouse click would.
+        /// </summary>
+        private static bool Activate(AutomationElement element, string description)
+        {
+            try
+            {
+                if (element.Patterns.Invoke.IsSupported)
+                {
+                    element.Patterns.Invoke.Pattern.Invoke();
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginInstance.Logger.Trace("Invoke of '{0}' failed: {1}", description, ex.Message);
+            }
+
+            try
+            {
+                element.Patterns.LegacyIAccessible.Pattern.DoDefaultAction();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                PluginInstance.Logger.Error("Could not activate '{0}': {1}", description, ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Finds a control strictly: the name must match, and the element must be a
+        /// button-shaped Button, MenuItem or TabItem.
+        ///
+        /// Zoom reuses a label for both a toolbar button and the panel it opens —
+        /// "More meeting controls" names an 85x49 button and a 248x263 panel. Matching on
+        /// name alone picks whichever comes first, so once the panel is open the match is
+        /// the panel, and acting on it hits whatever sits in its middle.
+        /// </summary>
+        private AutomationElement FindActionable(string token)
+        {
+            foreach (var root in _roots)
+            {
+                var hit = SearchActionable(root, token, 0, 16);
+                if (hit != null)
+                {
+                    return hit;
+                }
+            }
+
+            return null;
+        }
+
+        private static AutomationElement SearchActionable(AutomationElement element, string token, int depth, int maxDepth)
+        {
+            if (depth > maxDepth || element == null)
+            {
+                return null;
+            }
+
+            var name = Safe(() => element.Name);
+            if (!string.IsNullOrEmpty(name) && name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                var type = Safe(() => element.ControlType.ToString());
+                if (type == "MenuItem" || type == "Button" || type == "TabItem")
+                {
+                    try
+                    {
+                        var r = element.BoundingRectangle;
+                        if (r.Width > 0 && r.Width < 220 && r.Height > 0 && r.Height < 140)
+                        {
+                            return element;
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            foreach (var child in Children(element))
+            {
+                var hit = SearchActionable(child, token, depth + 1, maxDepth);
+                if (hit != null)
+                {
+                    return hit;
+                }
+            }
+
+            return null;
+        }
+
+        private static AutomationElement SearchByNamePrefix(AutomationElement element, string prefix, int depth, int maxDepth)
+        {
+            if (depth > maxDepth || element == null)
+            {
+                return null;
+            }
+
+            var name = Safe(() => element.Name);
+            if (!string.IsNullOrEmpty(name) && name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return element;
+            }
+
+            foreach (var child in Children(element))
+            {
+                var hit = SearchByNamePrefix(child, prefix, depth + 1, maxDepth);
+                if (hit != null)
+                {
+                    return hit;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>True when any element's name contains the fragment.</summary>
+        public bool AnyNameContains(string fragment)
+        {
+            foreach (var root in _roots)
+            {
+                if (SearchContains(root, fragment, 0, 16) != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static AutomationElement SearchContains(AutomationElement element, string fragment, int depth, int maxDepth)
+        {
+            if (depth > maxDepth || element == null)
+            {
+                return null;
+            }
+
+            var name = Safe(() => element.Name);
+            if (!string.IsNullOrEmpty(name) && name.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return element;
+            }
+
+            foreach (var child in Children(element))
+            {
+                var hit = SearchContains(child, fragment, depth + 1, maxDepth);
+                if (hit != null)
+                {
+                    return hit;
+                }
+            }
+
+            return null;
+        }
+
         private static bool IsAlive(AutomationElement element)
         {
             try

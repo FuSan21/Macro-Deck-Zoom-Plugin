@@ -121,6 +121,7 @@ namespace FuSan21.MacroDeck.Zoom
                 new VariableState { Name = "in_meeting", Value = current.InMeeting },
                 new VariableState { Name = "is_muted", Value = current.IsMuted },
                 new VariableState { Name = "is_video_on", Value = current.IsVideoOn },
+                new VariableState { Name = "is_recording", Value = current.IsRecording },
                 new VariableState { Name = "obscured", Value = current.Obscured },
             });
 

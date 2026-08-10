@@ -11,6 +11,8 @@ namespace FuSan21.MacroDeck.Zoom.Actions
 
         public override string Description => "Start or stop recording the Zoom meeting";
 
+        public override string BindableVariable { get; set; } = "zoom_is_recording";
+
         public override ZoomControl Control => ZoomControls.Record;
     }
 }

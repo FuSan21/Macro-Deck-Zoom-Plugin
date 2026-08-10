@@ -26,8 +26,17 @@ namespace FuSan21.MacroDeck.Zoom
         /// <summary>False for controls Zoom only renders in the full meeting window.</summary>
         public bool AvailableInFloatView { get; }
 
+        /// <summary>
+        /// Label prefix of this control's entry in Zoom's "More" panel, used when the user
+        /// has not pinned it to the toolbar. Null for controls that are always present.
+        ///
+        /// Unlike <see cref="Token"/> this is the visible word, so it changes with the
+        /// display language — the panel's entries carry no accelerator to match on.
+        /// </summary>
+        public string OverflowName { get; }
+
         public ZoomControl(string token, byte key, bool alt = true, bool ctrl = false, bool shift = false,
-            bool availableInFloatView = false)
+            bool availableInFloatView = false, string overflowName = null)
         {
             Token = token;
             Key = key;
@@ -35,6 +44,7 @@ namespace FuSan21.MacroDeck.Zoom
             Ctrl = ctrl;
             Shift = shift;
             AvailableInFloatView = availableInFloatView;
+            OverflowName = overflowName;
         }
     }
 
@@ -45,11 +55,16 @@ namespace FuSan21.MacroDeck.Zoom
         public const string FloatWindowClass = "ZPFloatVideoWndClass";
 
         /// <summary>
-        /// Only reachable when pinned to the toolbar. Zoom's "More" button opens a toolbar
-        /// customisation panel rather than an actions menu, so an unpinned control cannot be
-        /// triggered from there — the keyboard shortcut is the only alternative.
+        /// Zoom's toolbar customisation panel. Its entries can still be activated, and Zoom
+        /// then promotes the control onto the toolbar for as long as it stays active.
         /// </summary>
-        public static readonly ZoomControl Record = new ZoomControl("Alt+R", 0x52);
+        public const string OverflowToken = "More meeting controls";
+
+        /// <summary>Marks an in-progress recording, wherever Zoom shows it.</summary>
+        public const string RecordingActiveFragment = "recording is on";
+
+        public static readonly ZoomControl Record =
+            new ZoomControl("Alt+R", 0x52, overflowName: "Record");
 
         public static readonly ZoomControl Mute = new ZoomControl("Alt+A", 0x41, availableInFloatView: true);
         public static readonly ZoomControl Video = new ZoomControl("Alt+V", 0x56, availableInFloatView: true);
@@ -66,6 +81,7 @@ namespace FuSan21.MacroDeck.Zoom
         public bool InMeeting { get; set; }
         public bool IsMuted { get; set; }
         public bool IsVideoOn { get; set; }
+        public bool IsRecording { get; set; }
 
         /// <summary>
         /// True when a meeting exists but Zoom is minimised, so state cannot be read and
@@ -82,6 +98,7 @@ namespace FuSan21.MacroDeck.Zoom
             return InMeeting == other.InMeeting
                 && IsMuted == other.IsMuted
                 && IsVideoOn == other.IsVideoOn
+                && IsRecording == other.IsRecording
                 && Obscured == other.Obscured;
         }
 
@@ -90,6 +107,7 @@ namespace FuSan21.MacroDeck.Zoom
             yield return ("in_meeting", InMeeting);
             yield return ("is_muted", IsMuted);
             yield return ("is_video_on", IsVideoOn);
+            yield return ("is_recording", IsRecording);
             yield return ("obscured", Obscured);
         }
     }

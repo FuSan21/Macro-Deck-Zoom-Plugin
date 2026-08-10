@@ -38,18 +38,21 @@ set of controls in each.
 accessibility information entirely at that point. Use the small floating window instead of
 minimising — it keeps mute, camera and share fully working.
 
-### Pin the buttons you want to control
+### Unpinned buttons
 
 Zoom's toolbar is configurable. Microphone, camera and end/leave are always present, but
-everything in between — participants, chat, reactions, share, recording — can be removed, and
-**the plugin can only drive what is on the toolbar**.
+everything in between — participants, chat, reactions, share, recording — can be removed into
+Zoom's **More** panel.
 
-Zoom's **More** button is not a way around this: it opens a toolbar *customisation* panel
-whose entries are drag targets for pinning, not commands. They cannot be triggered.
+The plugin handles both: it looks on the toolbar first, and if the control is not there it
+opens the **More** panel and activates it from inside. Once a control is active, Zoom promotes
+it onto the toolbar by itself for as long as it stays active — so a recording started through
+the panel can be stopped straight from the toolbar.
 
-So pin the buttons you want on your deck. A feature that is currently active — a running
-recording, for instance — appears on the toolbar by itself, so stopping one works even if it
-was started elsewhere. Otherwise the keyboard shortcut fallback below is the only alternative.
+One caveat: toolbar buttons are matched on the keyboard accelerator in their label, which does
+not change with language, whereas entries in the **More** panel carry no accelerator and have
+to be matched on their visible name. Reaching an unpinned control is therefore English-only —
+pin the button, or use the keyboard shortcut fallback, if Zoom runs in another language.
 
 ### Keyboard shortcut fallback
 
@@ -68,7 +71,7 @@ cannot observe whether it worked, so state may briefly disagree until Zoom is vi
 | Toggle Mute | `zoom_is_muted` | ✅ |
 | Toggle Camera | `zoom_is_video_on` | ✅ |
 | Share Screen | | ✅ |
-| Toggle Recording | | needs pinning |
+| Toggle Recording | `zoom_is_recording` | via **More** |
 | Toggle Participants | | — |
 | Toggle Chat | | — |
 | Open Reactions | | — |
@@ -79,7 +82,7 @@ cannot observe whether it worked, so state may briefly disagree until Zoom is vi
 
 ## Variables
 
-`zoom_in_meeting`, `zoom_is_muted`, `zoom_is_video_on`, `zoom_obscured`
+`zoom_in_meeting`, `zoom_is_muted`, `zoom_is_video_on`, `zoom_is_recording`, `zoom_obscured`
 
 `zoom_obscured` is true when a meeting is running but Zoom is minimised, so its state cannot
 be read. It lets a button show "unknown" rather than a stale value.
@@ -99,7 +102,7 @@ platform currently holding them — so leaving a Zoom meeting will not stomp on 
 ## Events
 
 **Zoom meeting state changed** — fires when a tracked field changes, with the field name as the
-event parameter (`in_meeting`, `is_muted`, `is_video_on`, `obscured`).
+event parameter (`in_meeting`, `is_muted`, `is_video_on`, `is_recording`, `obscured`).
 
 ## Turning it off
 

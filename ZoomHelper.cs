@@ -115,11 +115,16 @@ namespace FuSan21.MacroDeck.Zoom
                     return true;
                 }
 
-                // Deliberately no attempt to reach unpinned controls through Zoom's "More"
-                // button. That opens a toolbar *customisation* panel — its entries are drag
-                // targets for pinning, supporting only SelectionItem, so selecting one
-                // highlights it and does nothing else. There is no way to trigger an
-                // unpinned control from there, so the shortcut is the only fallback.
+                // Not on the toolbar: the user has not pinned it. Zoom's "More" panel is a
+                // customisation surface, but its entries can still be activated, and Zoom
+                // then promotes the control onto the toolbar while it stays active.
+                if (surface.HasWindow && control.OverflowName != null &&
+                    surface.ActivateFromOverflow(ZoomControls.OverflowToken, control.OverflowName, description))
+                {
+                    Poll();
+                    return true;
+                }
+
                 return FallBackToShortcut(control, description);
             }
             catch (Exception ex)
@@ -185,6 +190,7 @@ namespace FuSan21.MacroDeck.Zoom
                             InMeeting = true,
                             IsMuted = muted,
                             IsVideoOn = videoOn,
+                            IsRecording = surface.AnyNameContains(ZoomControls.RecordingActiveFragment),
                             // The toolbar is hidden and nothing was cached yet, so only
                             // part of the picture is available.
                             Obscured = !(haveMute && haveVideo)
