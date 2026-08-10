@@ -115,15 +115,11 @@ namespace FuSan21.MacroDeck.Zoom
                     return true;
                 }
 
-                // Not on the toolbar — the user may have moved it into Zoom's "More" menu,
-                // whose entries only exist in the automation tree once it is opened.
-                if (surface.HasWindow && control.OverflowName != null &&
-                    surface.InvokeFromOverflow(ZoomControls.OverflowToken, control.OverflowName, description))
-                {
-                    Poll();
-                    return true;
-                }
-
+                // Deliberately no attempt to reach unpinned controls through Zoom's "More"
+                // button. That opens a toolbar *customisation* panel — its entries are drag
+                // targets for pinning, supporting only SelectionItem, so selecting one
+                // highlights it and does nothing else. There is no way to trigger an
+                // unpinned control from there, so the shortcut is the only fallback.
                 return FallBackToShortcut(control, description);
             }
             catch (Exception ex)

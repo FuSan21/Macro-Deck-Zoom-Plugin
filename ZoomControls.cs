@@ -26,17 +26,8 @@ namespace FuSan21.MacroDeck.Zoom
         /// <summary>False for controls Zoom only renders in the full meeting window.</summary>
         public bool AvailableInFloatView { get; }
 
-        /// <summary>
-        /// Label prefix to look for inside Zoom's "More" overflow when the control is not
-        /// pinned to the toolbar. Null for controls that are always on the toolbar.
-        ///
-        /// Unlike <see cref="Token"/>, this is the visible word and therefore changes with
-        /// the display language — overflow entries do not carry an accelerator to match on.
-        /// </summary>
-        public string OverflowName { get; }
-
         public ZoomControl(string token, byte key, bool alt = true, bool ctrl = false, bool shift = false,
-            bool availableInFloatView = false, string overflowName = null)
+            bool availableInFloatView = false)
         {
             Token = token;
             Key = key;
@@ -44,7 +35,6 @@ namespace FuSan21.MacroDeck.Zoom
             Ctrl = ctrl;
             Shift = shift;
             AvailableInFloatView = availableInFloatView;
-            OverflowName = overflowName;
         }
     }
 
@@ -55,13 +45,11 @@ namespace FuSan21.MacroDeck.Zoom
         public const string FloatWindowClass = "ZPFloatVideoWndClass";
 
         /// <summary>
-        /// Zoom's toolbar is user-configurable, and anything removed from it moves into
-        /// this overflow. Its contents only enter the automation tree once it is opened.
+        /// Only reachable when pinned to the toolbar. Zoom's "More" button opens a toolbar
+        /// customisation panel rather than an actions menu, so an unpinned control cannot be
+        /// triggered from there — the keyboard shortcut is the only alternative.
         /// </summary>
-        public const string OverflowToken = "More meeting controls";
-
-        public static readonly ZoomControl Record =
-            new ZoomControl("Alt+R", 0x52, overflowName: "Record");
+        public static readonly ZoomControl Record = new ZoomControl("Alt+R", 0x52);
 
         public static readonly ZoomControl Mute = new ZoomControl("Alt+A", 0x41, availableInFloatView: true);
         public static readonly ZoomControl Video = new ZoomControl("Alt+V", 0x56, availableInFloatView: true);

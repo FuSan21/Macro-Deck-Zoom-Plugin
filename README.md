@@ -38,20 +38,18 @@ set of controls in each.
 accessibility information entirely at that point. Use the small floating window instead of
 minimising — it keeps mute, camera and share fully working.
 
-### The "More" menu
+### Pin the buttons you want to control
 
-Zoom's toolbar is configurable, and any button you remove from it moves into the **More**
-overflow menu. Microphone, camera and end/leave are always on the toolbar; everything in
-between — participants, chat, reactions, share, recording — can be hidden there.
+Zoom's toolbar is configurable. Microphone, camera and end/leave are always present, but
+everything in between — participants, chat, reactions, share, recording — can be removed, and
+**the plugin can only drive what is on the toolbar**.
 
-The plugin handles both. It looks on the toolbar first and, if the control is not there,
-opens the **More** menu and activates it from inside. A feature that is currently active
-(recording, for instance) is shown on the toolbar regardless of pinning.
+Zoom's **More** button is not a way around this: it opens a toolbar *customisation* panel
+whose entries are drag targets for pinning, not commands. They cannot be triggered.
 
-One caveat: toolbar buttons are matched on the keyboard accelerator in their label, which does
-not change with language, but entries inside the **More** menu carry no accelerator and have to
-be matched on their visible name. Overflow entries are therefore English-only for now — pin the
-button, or use the keyboard shortcut fallback, if Zoom is running in another language.
+So pin the buttons you want on your deck. A feature that is currently active — a running
+recording, for instance — appears on the toolbar by itself, so stopping one works even if it
+was started elsewhere. Otherwise the keyboard shortcut fallback below is the only alternative.
 
 ### Keyboard shortcut fallback
 
@@ -70,7 +68,7 @@ cannot observe whether it worked, so state may briefly disagree until Zoom is vi
 | Toggle Mute | `zoom_is_muted` | ✅ |
 | Toggle Camera | `zoom_is_video_on` | ✅ |
 | Share Screen | | ✅ |
-| Toggle Recording | | via **More** |
+| Toggle Recording | | needs pinning |
 | Toggle Participants | | — |
 | Toggle Chat | | — |
 | Open Reactions | | — |
