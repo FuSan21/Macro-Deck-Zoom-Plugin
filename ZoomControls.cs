@@ -52,9 +52,13 @@ namespace FuSan21.MacroDeck.Zoom
 
     public static class ZoomControls
     {
-        // Window classes. Zoom shows one or the other, never both.
+        // Window classes carrying Zoom's meeting controls. Which one exists depends on the
+        // view, and while sharing the full meeting window disappears entirely, replaced by
+        // a floating toolbar — so all three must be searched or the plugin goes blind for
+        // the whole share, losing mute and camera as well as sharing itself.
         public const string FullWindowClass = "ConfMultiTabContentWndClass";
         public const string FloatWindowClass = "ZPFloatVideoWndClass";
+        public const string ShareToolbarClass = "ZPFloatToolbarClass";
 
         /// <summary>
         /// Zoom's toolbar customisation panel. Its entries can still be activated, and Zoom
@@ -103,6 +107,7 @@ namespace FuSan21.MacroDeck.Zoom
         public bool IsMuted { get; set; }
         public bool IsVideoOn { get; set; }
         public bool IsRecording { get; set; }
+        public bool IsSharing { get; set; }
 
         /// <summary>
         /// True when a meeting exists but Zoom is minimised, so state cannot be read and
@@ -120,6 +125,7 @@ namespace FuSan21.MacroDeck.Zoom
                 && IsMuted == other.IsMuted
                 && IsVideoOn == other.IsVideoOn
                 && IsRecording == other.IsRecording
+                && IsSharing == other.IsSharing
                 && Obscured == other.Obscured;
         }
 
@@ -129,6 +135,7 @@ namespace FuSan21.MacroDeck.Zoom
             yield return ("is_muted", IsMuted);
             yield return ("is_video_on", IsVideoOn);
             yield return ("is_recording", IsRecording);
+            yield return ("is_sharing", IsSharing);
             yield return ("obscured", Obscured);
         }
     }

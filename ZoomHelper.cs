@@ -48,9 +48,12 @@ namespace FuSan21.MacroDeck.Zoom
                     LastError = null;
                     _useShortcutFallback = configuration?.UseShortcutFallback ?? false;
 
-                    // Full window first: it carries every control, the float view only some.
+                    // Full window first: it carries every control, the others only some.
+                    // The share toolbar replaces the meeting window for the duration of a
+                    // share, so it has to be searched too.
                     _surface = new UiaControlSurface(
                         ZoomControls.FullWindowClass,
+                        ZoomControls.ShareToolbarClass,
                         ZoomControls.FloatWindowClass);
 
                     _timer = new Timer(_ => Poll(), null, 250, PollIdleMs);
@@ -196,6 +199,11 @@ namespace FuSan21.MacroDeck.Zoom
                             IsMuted = muted,
                             IsVideoOn = videoOn,
                             IsRecording = ZoomStateParser.ParseRecording(surface.ReadName(ZoomControls.RecordingIndicatorToken)),
+                            // Zoom only shows its floating share toolbar while sharing, so
+                            // that window's presence is the signal. Keying on a window class
+                            // rather than a label keeps this language-independent, and costs
+                            // a Win32 enumeration instead of a tree walk.
+                            IsSharing = NativeMethods.HasVisibleWindow(ZoomControls.ShareToolbarClass),
                             // The toolbar is hidden and nothing was cached yet, so only
                             // part of the picture is available.
                             Obscured = !(haveMute && haveVideo)

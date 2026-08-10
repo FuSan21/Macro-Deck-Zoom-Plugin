@@ -66,6 +66,12 @@ namespace FuSan21.MacroDeck.Zoom.Uia
             return results;
         }
 
+        /// <summary>True when a visible, non-minimised window of this class exists.</summary>
+        public static bool HasVisibleWindow(string classFragment)
+        {
+            return FindVisibleTopLevelWindows(classFragment).Count > 0;
+        }
+
         /// <summary>True when a window of this class exists but is minimised.</summary>
         public static bool HasMinimisedWindow(string classFragment)
         {
