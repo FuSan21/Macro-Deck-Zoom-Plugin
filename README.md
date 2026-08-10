@@ -62,6 +62,19 @@ not change with language, whereas entries in the **More** panel carry no acceler
 to be matched on their visible name. Reaching an *unpinned* control is therefore English-only —
 pin the button, or use the keyboard shortcut fallback, if Zoom runs in another language.
 
+### Stopping a screen share
+
+Starting a share works normally. **Stopping one needs the keyboard shortcut fallback below.**
+
+While sharing, Zoom replaces the meeting window with a floating overlay whose "Stop share"
+button advertises the standard automation patterns but does not implement them — invoking it
+fails outright. The plugin does not fall back to synthesising a mouse click, because a click
+lands on whatever window is above Zoom: with a full-screen application in front, it would be
+delivered to that application instead, silently doing something unintended somewhere else.
+
+So enable the shortcut fallback if you want a deck button that both starts and stops a share.
+`zoom_is_sharing` stays accurate throughout either way.
+
 ### Keyboard shortcut fallback
 
 The configuration has an optional **Fall back to keyboard shortcuts** switch. When a control
@@ -79,7 +92,7 @@ cannot observe whether it worked, so state may briefly disagree until Zoom is vi
 | Toggle Mute | `zoom_is_muted` | ✅ | always pinned |
 | Toggle Camera | `zoom_is_video_on` | ✅ | always pinned |
 | End Meeting | | — | always pinned |
-| Share Screen | `zoom_is_sharing` | ✅ | via **More** |
+| Share Screen | `zoom_is_sharing` | ✅ | via **More** (stopping needs the shortcut) |
 | Toggle Recording | `zoom_is_recording` | — | via **More** |
 | Toggle Participants | | — | via **More** |
 | Toggle Chat | | — | via **More** |
