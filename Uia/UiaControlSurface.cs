@@ -329,45 +329,6 @@ namespace FuSan21.MacroDeck.Zoom.Uia
             return null;
         }
 
-        /// <summary>True when any element's name contains the fragment.</summary>
-        public bool AnyNameContains(string fragment)
-        {
-            foreach (var root in _roots)
-            {
-                if (SearchContains(root, fragment, 0, 16) != null)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static AutomationElement SearchContains(AutomationElement element, string fragment, int depth, int maxDepth)
-        {
-            if (depth > maxDepth || element == null)
-            {
-                return null;
-            }
-
-            var name = Safe(() => element.Name);
-            if (!string.IsNullOrEmpty(name) && name.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return element;
-            }
-
-            foreach (var child in Children(element))
-            {
-                var hit = SearchContains(child, fragment, depth + 1, maxDepth);
-                if (hit != null)
-                {
-                    return hit;
-                }
-            }
-
-            return null;
-        }
-
         private static bool IsAlive(AutomationElement element)
         {
             try

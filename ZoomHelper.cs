@@ -195,7 +195,7 @@ namespace FuSan21.MacroDeck.Zoom
                             InMeeting = true,
                             IsMuted = muted,
                             IsVideoOn = videoOn,
-                            IsRecording = surface.AnyNameContains(ZoomControls.RecordingActiveFragment),
+                            IsRecording = ZoomStateParser.ParseRecording(surface.ReadName(ZoomControls.RecordingIndicatorToken)),
                             // The toolbar is hidden and nothing was cached yet, so only
                             // part of the picture is available.
                             Obscured = !(haveMute && haveVideo)

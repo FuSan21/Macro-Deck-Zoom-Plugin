@@ -62,8 +62,16 @@ namespace FuSan21.MacroDeck.Zoom
         /// </summary>
         public const string OverflowToken = "More meeting controls";
 
-        /// <summary>Marks an in-progress recording, wherever Zoom shows it.</summary>
-        public const string RecordingActiveFragment = "recording is on";
+        /// <summary>
+        /// The recording indicator in Zoom's top bar. It sits beside "Meeting security" and
+        /// "My Notes is off", and follows the same "… is on/off" convention, so its label
+        /// reports the state directly.
+        ///
+        /// Anchoring on this rather than scanning the tree for "recording is on" keeps the
+        /// lookup cache-backed, like the mute and camera buttons — a full recursive search
+        /// on every poll is far more expensive than reading a cached element's label.
+        /// </summary>
+        public const string RecordingIndicatorToken = "recording popup";
 
         // Microphone, camera and end/leave are always on the toolbar, so they need no
         // overflow entry. Everything in between can be unpinned into the "More" panel.
@@ -156,6 +164,12 @@ namespace FuSan21.MacroDeck.Zoom
         private static readonly Regex MuteVerb =
             new Regex(@"\bmute\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        private static readonly Regex RecordingOn =
+            new Regex(@"recording\s+is\s+on\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex RecordingOff =
+            new Regex(@"recording\s+is\s+off\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         private static readonly Regex StopVideoVerb =
             new Regex(@"\bstop\b[^,.]*\bvideo\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -193,6 +207,28 @@ namespace FuSan21.MacroDeck.Zoom
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Reads recording state from the top-bar indicator's label, which reads
+        /// "Open recording popup, Computer recording is on".
+        ///
+        /// An absent indicator means not recording; Zoom only shows it during a recording.
+        /// </summary>
+        public static bool ParseRecording(string label)
+        {
+            if (string.IsNullOrWhiteSpace(label))
+            {
+                return false;
+            }
+
+            // Explicit "off" wins, so a future relabelling cannot read as "on".
+            if (RecordingOff.IsMatch(label))
+            {
+                return false;
+            }
+
+            return RecordingOn.IsMatch(label);
         }
 
         /// <summary>Reads camera state from the video button's label.</summary>
