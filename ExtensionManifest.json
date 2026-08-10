@@ -1,0 +1,11 @@
+{
+  "type": "Plugin",
+  "name": "Zoom Plugin",
+  "author": "FuSan21",
+  "repository": "https://github.com/FuSan21/Macro-Deck-Zoom-Plugin",
+  "packageId": "FuSan21.ZoomPlugin",
+  "version": "1.0.0",
+  "target-plugin-api-version": 41,
+  "target-macro-deck-version": "2.15.0",
+  "dll": "Zoom Plugin.dll"
+}

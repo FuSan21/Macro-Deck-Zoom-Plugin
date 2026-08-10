@@ -1,0 +1,219 @@
+using FuSan21.MacroDeck.Zoom.Uia;
+using System;
+using System.Threading;
+
+namespace FuSan21.MacroDeck.Zoom
+{
+    /// <summary>
+    /// Reads and drives Zoom through UI Automation, with a keyboard-shortcut fallback.
+    ///
+    /// Zoom behaves differently from Teams in two ways that shape this class:
+    ///
+    /// 1. It renders either a full meeting window or a small floating view, with different
+    ///    control sets and different labels, so controls are matched on the accelerator
+    ///    token embedded in every label rather than on the visible words.
+    /// 2. While minimised it discards its accessibility tree entirely — and a cached
+    ///    element from before still *accepts* an Invoke while doing nothing at all. That
+    ///    silent no-op is why minimised windows are treated as absent, and why the
+    ///    shortcut fallback exists.
+    /// </summary>
+    public static class ZoomHelper
+    {
+        private const int PollInMeetingMs = 750;
+        private const int PollIdleMs = 3000;
+
+        private static readonly object Gate = new object();
+
+        private static UiaControlSurface _surface;
+        private static Timer _timer;
+        private static ZoomState _last = ZoomState.Empty;
+        private static bool _available;
+        private static bool _useShortcutFallback;
+
+        /// <summary>True when Zoom's meeting controls are currently reachable.</summary>
+        public static bool IsAvailable => _available;
+
+        public static string LastError { get; private set; }
+
+        public static event EventHandler AvailabilityChanged;
+
+        public static void Start(Configuration configuration)
+        {
+            Stop();
+
+            lock (Gate)
+            {
+                try
+                {
+                    LastError = null;
+                    _useShortcutFallback = configuration?.UseShortcutFallback ?? false;
+
+                    // Full window first: it carries every control, the float view only some.
+                    _surface = new UiaControlSurface(
+                        ZoomControls.FullWindowClass,
+                        ZoomControls.FloatWindowClass);
+
+                    _timer = new Timer(_ => Poll(), null, 250, PollIdleMs);
+                    PluginInstance.Logger.Info("Zoom UI Automation watcher started");
+                }
+                catch (Exception ex)
+                {
+                    LastError = ex.Message;
+                    PluginInstance.Logger.Error("Failed to start Zoom watcher:\n{0}", ex);
+                    AvailabilityChanged?.Invoke(null, EventArgs.Empty);
+                }
+            }
+        }
+
+        public static void Stop()
+        {
+            lock (Gate)
+            {
+                try
+                {
+                    _timer?.Dispose();
+                    _timer = null;
+                    _surface?.Dispose();
+                    _surface = null;
+                }
+                catch (Exception ex)
+                {
+                    PluginInstance.Logger.Error("Error stopping Zoom watcher:\n{0}", ex);
+                }
+                finally
+                {
+                    _available = false;
+                    _last = ZoomState.Empty;
+                    PluginInstance.Plugin?.ResetVariables();
+                    AvailabilityChanged?.Invoke(null, EventArgs.Empty);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Activates a Zoom control, preferring UI Automation and falling back to the
+        /// keyboard shortcut when the window is minimised or the control is missing from
+        /// the current view.
+        /// </summary>
+        public static bool Invoke(ZoomControl control, string description)
+        {
+            var surface = _surface;
+            if (surface == null)
+            {
+                PluginInstance.Logger.Warning("Ignoring '{0}': watcher not running", description);
+                return false;
+            }
+
+            try
+            {
+                surface.Refresh();
+
+                if (surface.HasWindow && surface.Invoke(control.Token, description))
+                {
+                    PluginInstance.Logger.Trace("Invoked '{0}' via UI Automation", description);
+                    Poll();
+                    return true;
+                }
+
+                return FallBackToShortcut(control, description);
+            }
+            catch (Exception ex)
+            {
+                PluginInstance.Logger.Error("Failed to invoke '{0}':\n{1}", description, ex);
+                return false;
+            }
+        }
+
+        private static bool FallBackToShortcut(ZoomControl control, string description)
+        {
+            var minimised = NativeMethods.HasMinimisedWindow(ZoomControls.FullWindowClass);
+
+            if (!_useShortcutFallback)
+            {
+                PluginInstance.Logger.Warning(
+                    minimised
+                        ? "Ignoring '{0}': the Zoom window is minimised. Enable the keyboard shortcut fallback to control Zoom while minimised."
+                        : "Ignoring '{0}': control not available in the current Zoom view.",
+                    description);
+                return false;
+            }
+
+            PluginInstance.Logger.Info("Sending the keyboard shortcut for '{0}'", description);
+            NativeMethods.SendShortcut(control.Alt, control.Ctrl, control.Shift, control.Key);
+
+            // Deliberately not reported as success: the shortcut only reaches Zoom when the
+            // user has enabled it as a global shortcut in Zoom's own settings, and there is
+            // no way to observe the result while the window is minimised.
+            Poll();
+            return true;
+        }
+
+        private static void Poll()
+        {
+            var surface = _surface;
+            if (surface == null)
+            {
+                return;
+            }
+
+            try
+            {
+                surface.Refresh();
+
+                var state = ZoomState.Empty;
+
+                if (surface.HasWindow)
+                {
+                    var paneName = surface.ReadNameByClass(ZoomControls.StatePaneClass);
+                    if (ZoomStateParser.TryParse(paneName, out var muted, out var videoOn))
+                    {
+                        state = new ZoomState { InMeeting = true, IsMuted = muted, IsVideoOn = videoOn };
+                    }
+                }
+                else if (NativeMethods.HasMinimisedWindow(ZoomControls.FullWindowClass))
+                {
+                    // A meeting is running but Zoom is minimised, so nothing can be read.
+                    // Reported as obscured rather than as "not in a meeting", so buttons can
+                    // show unknown instead of a confidently wrong value.
+                    state = new ZoomState { InMeeting = true, Obscured = true };
+                }
+
+                SetAvailability(state.InMeeting && !state.Obscured);
+                RetuneTimer(state.InMeeting);
+
+                if (!state.Equals(_last))
+                {
+                    var previous = _last;
+                    _last = state;
+                    PluginInstance.Plugin?.ApplyState(previous, state);
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginInstance.Logger.Trace("Poll failed: {0}", ex.Message);
+            }
+        }
+
+        private static void SetAvailability(bool available)
+        {
+            if (_available == available)
+            {
+                return;
+            }
+
+            _available = available;
+            PluginInstance.Logger.Info(available ? "Zoom meeting detected" : "No controllable Zoom meeting");
+            AvailabilityChanged?.Invoke(null, EventArgs.Empty);
+        }
+
+        private static void RetuneTimer(bool inMeeting)
+        {
+            try
+            {
+                var interval = inMeeting ? PollInMeetingMs : PollIdleMs;
+                _timer?.Change(interval, interval);
+            }
+            catch { }
+        }
+    }
+}
