@@ -150,6 +150,63 @@ namespace FuSan21.MacroDeck.Zoom.Uia
             return name;
         }
 
+        /// <summary>
+        /// True when a currently-visible element's name matches, searched fresh every time.
+        ///
+        /// Deliberately not cached. Zoom does not destroy its recording indicator when a
+        /// recording stops — it keeps the element and hides it, so a cached reference stays
+        /// "alive" by any property check and goes on reporting the name it had while
+        /// recording. Only a fresh search that also rejects off-screen elements reflects
+        /// reality.
+        ///
+        /// Measured at ~9 ms per window for a full walk, and under 1 ms when a match is
+        /// found early, since the search short-circuits. The expensive case is therefore the
+        /// common one — no recording means no match and no early exit — but at a 750 ms poll
+        /// that is around 1% of a core, which is worth paying for a state that is otherwise
+        /// simply wrong.
+        /// </summary>
+        public bool AnyVisibleNameMatches(Regex pattern)
+        {
+            foreach (var root in _roots)
+            {
+                if (SearchVisible(root, pattern, 0, 18))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool SearchVisible(AutomationElement element, Regex pattern, int depth, int maxDepth)
+        {
+            if (depth > maxDepth || element == null)
+            {
+                return false;
+            }
+
+            var name = Safe(() => element.Name);
+            if (!string.IsNullOrEmpty(name) && pattern.IsMatch(name))
+            {
+                var offscreen = true;
+                try { offscreen = element.Properties.IsOffscreen.Value; } catch { offscreen = false; }
+                if (!offscreen)
+                {
+                    return true;
+                }
+            }
+
+            foreach (var child in Children(element))
+            {
+                if (SearchVisible(child, pattern, depth + 1, maxDepth))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public bool Invoke(string token, string description)
         {
             var element = Find(token);
@@ -353,11 +410,25 @@ namespace FuSan21.MacroDeck.Zoom.Uia
             return null;
         }
 
+        /// <summary>
+        /// Whether a cached element still refers to a live control.
+        ///
+        /// This reads a property that throws once the control is gone, rather than
+        /// ValueOrDefault, which swallows that exception and hands back a default — a
+        /// destroyed element would then look alive forever and keep reporting the name it
+        /// had when it died.
+        ///
+        /// Note this is best-effort, not a guarantee. Zoom's provider will happily answer a
+        /// ControlType read on an element it has already destroyed, so a dead reference can
+        /// still pass this check. Anything whose *presence* carries meaning must therefore
+        /// be searched fresh rather than cached — see AnyVisibleNameMatches. This check only
+        /// helps for elements the provider does properly invalidate.
+        /// </summary>
         private static bool IsAlive(AutomationElement element)
         {
             try
             {
-                _ = element.Properties.ControlType.ValueOrDefault;
+                _ = element.Properties.ControlType.Value;
                 return true;
             }
             catch

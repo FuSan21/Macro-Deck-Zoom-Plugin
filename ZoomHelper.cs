@@ -198,7 +198,15 @@ namespace FuSan21.MacroDeck.Zoom
                             InMeeting = true,
                             IsMuted = muted,
                             IsVideoOn = videoOn,
-                            IsRecording = ZoomStateParser.ParseRecording(surface.ReadName(ZoomControls.RecordingIndicatorToken)),
+                            // Recording is detected by searching for the indicator fresh
+                            // every poll, not through the element cache the other controls
+                            // use. Zoom deletes the indicator when a recording stops, but a
+                            // cached reference to it keeps answering property reads without
+                            // throwing, so no liveness check can tell that it died — it just
+                            // goes on reporting "recording is on" until something else
+                            // rebuilds the cache. Presence is the signal, so presence has to
+                            // be re-established rather than remembered.
+                            IsRecording = surface.AnyVisibleNameMatches(ZoomControls.RecordingActive),
                             // Zoom only shows its floating share toolbar while sharing, so
                             // that window's presence is the signal. Keying on a window class
                             // rather than a label keeps this language-independent, and costs
