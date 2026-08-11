@@ -127,7 +127,7 @@ namespace FuSan21.MacroDeck.Zoom
                 // about that beyond never assuming a promoted button is still there — the
                 // element cache re-resolves once the old one dies.
                 if (surface.HasWindow && control.OverflowNames.Length > 0 &&
-                    surface.ActivateFromOverflow(ZoomControls.OverflowToken, control.OverflowNames, description))
+                    surface.ActivateFromOverflow(control.OverflowNames, description))
                 {
                     Poll();
                     return true;
@@ -140,6 +140,323 @@ namespace FuSan21.MacroDeck.Zoom
                 PluginInstance.Logger.Error("Failed to invoke '{0}':\n{1}", description, ex);
                 return false;
             }
+        }
+
+        /// <summary>Sends one of the emoji reactions.</summary>
+        public static bool SendReaction(ReactionType reaction, string description)
+        {
+            return PressPaletteItem(ZoomControls.TokenFor(reaction), null, reaction.ToString(), description);
+        }
+
+        /// <summary>Sends one of the animated reactions. Zoom needs the camera on for these.</summary>
+        public static bool SendEffect(EffectType effect, string description)
+        {
+            return PressPaletteItem(null, ZoomControls.NamesFor(effect), effect.ToString(), description);
+        }
+
+        /// <summary>
+        /// Turns one feedback state on, or off again if it is already on.
+        ///
+        /// Clearing goes through the chip Zoom floats over the meeting window while a state
+        /// is on, so the common case never opens the palette. Setting has to go through the
+        /// palette: the chip window does not exist at all until a state is active, so there
+        /// is nothing on screen to press while everything is off.
+        /// </summary>
+        public static bool ToggleFeedback(FeedbackType feedback, string description)
+        {
+            var surface = _surface;
+            if (surface == null)
+            {
+                PluginInstance.Logger.Warning("Ignoring '{0}': watcher not running", description);
+                return false;
+            }
+
+            try
+            {
+                surface.Refresh();
+
+                if (!surface.HasWindow)
+                {
+                    PluginInstance.Logger.Warning("Ignoring '{0}': no Zoom meeting window", description);
+                    return false;
+                }
+
+                if (surface.ActivatePrefixInWindowClass(
+                        ZoomControls.FeedbackChipClass, ZoomControls.NamesFor(feedback), description))
+                {
+                    PluginInstance.Logger.Info("Cleared '{0}' from its chip", feedback);
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginInstance.Logger.Error("Failed to toggle '{0}':\n{1}", description, ex);
+                return false;
+            }
+
+            return PressPaletteItem(null, ZoomControls.NamesFor(feedback), feedback.ToString(), description);
+        }
+
+        /// <summary>
+        /// Presses an entry in the reactions palette, by accelerator or by name.
+        ///
+        /// The palette has to be opened first: unlike the "More" panel, whose entries stay in
+        /// the tree once Zoom has built it, these buttons do not exist at all until it is on
+        /// screen. It closes itself once an entry is pressed.
+        /// </summary>
+        private static bool PressPaletteItem(string token, string[] names, string label, string description)
+        {
+            var surface = _surface;
+            if (surface == null)
+            {
+                PluginInstance.Logger.Warning("Ignoring '{0}': watcher not running", description);
+                return false;
+            }
+
+            try
+            {
+                surface.Refresh();
+
+                if (!surface.HasWindow)
+                {
+                    PluginInstance.Logger.Warning("Ignoring '{0}': no Zoom meeting window", description);
+                    return false;
+                }
+
+                bool Press() => token != null
+                    ? surface.ActivateTokenInWindowClass(ZoomControls.ReactionPanelClass, token, description)
+                    : surface.InvokeExactInWindowClass(ZoomControls.ReactionPanelClass, names, description);
+
+                // Already open from a previous press, or left open by the user.
+                if (Press())
+                {
+                    return true;
+                }
+
+                if (!Invoke(ZoomControls.React, description))
+                {
+                    return false;
+                }
+
+                // The palette animates in, so its buttons are reliably absent on first look.
+                for (var attempt = 0; attempt < 10; attempt++)
+                {
+                    Thread.Sleep(150);
+
+                    if (Press())
+                    {
+                        PluginInstance.Logger.Info("Pressed '{0}' in Zoom's reactions palette", label);
+                        return true;
+                    }
+                }
+
+                PluginInstance.Logger.Warning("'{0}' was not found in Zoom's reactions palette", label);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                PluginInstance.Logger.Error("Failed to send '{0}':\n{1}", description, ex);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Starts or stops a screen share.
+        ///
+        /// Stopping needs its own path for two reasons. The stop control exists only on the
+        /// share toolbar — the meeting toolbar keeps showing "Share" throughout — and the
+        /// ordinary lookup would find that one first and report success while doing nothing,
+        /// because both windows carry the Alt+S accelerator.
+        ///
+        /// And the share toolbar accepts no programmatic activation at all: Invoke and the
+        /// legacy default action both throw on every control it exposes, its "Share option"
+        /// split button included. A swept search of every Zoom window turned up exactly one
+        /// element that can stop a share, and a real click is the only thing it answers to.
+        /// </summary>
+        public static bool ToggleShare(string description)
+        {
+            var surface = _surface;
+            if (surface == null)
+            {
+                PluginInstance.Logger.Warning("Ignoring '{0}': watcher not running", description);
+                return false;
+            }
+
+            if (!_last.IsSharing)
+            {
+                return Invoke(ZoomControls.Share, description);
+            }
+
+            try
+            {
+                surface.Refresh();
+
+                if (surface.ClickTokenInWindowClass(
+                        ZoomControls.ShareToolbarClass, ZoomControls.Share.Token, description))
+                {
+                    Poll();
+                    return true;
+                }
+
+                PluginInstance.Logger.Warning("Could not find Zoom's stop share control");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                PluginInstance.Logger.Error("Failed to stop sharing:\n{0}", ex);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Starts or stops recording, which are not symmetrical operations.
+        ///
+        /// Starting is an ordinary control activation. Stopping is not: while a recording
+        /// runs Zoom drops the accelerator from the button's label, so the usual lookup finds
+        /// nothing, and pressing the button opens a menu rather than stopping anything. The
+        /// menu lives in a window of its own, so it has to be reached separately.
+        /// </summary>
+        public static bool ToggleRecording(string description)
+        {
+            var surface = _surface;
+            if (surface == null)
+            {
+                PluginInstance.Logger.Warning("Ignoring '{0}': watcher not running", description);
+                return false;
+            }
+
+            if (!_last.IsRecording)
+            {
+                return Invoke(ZoomControls.Record, description);
+            }
+
+            try
+            {
+                surface.Refresh();
+
+                if (!surface.InvokeExact(ZoomControls.RecordButtonNames, description))
+                {
+                    PluginInstance.Logger.Warning(
+                        "Could not open Zoom's recording menu to stop the recording");
+                    return false;
+                }
+
+                // The menu animates in, so it is reliably absent on the first look.
+                for (var attempt = 0; attempt < 8; attempt++)
+                {
+                    Thread.Sleep(150);
+
+                    if (!surface.InvokeExactInWindowClass(
+                            ZoomControls.RecordMenuClass, ZoomControls.StopRecordingNames, description))
+                    {
+                        continue;
+                    }
+
+                    // Verify rather than trust the call: this menu can accept the
+                    // activation without complaint and leave the recording running, so a
+                    // successful return means nothing on its own.
+                    if (StoppedRecording(surface))
+                    {
+                        PluginInstance.Logger.Info("Stopped the recording");
+                        Poll();
+                        return true;
+                    }
+
+                    PluginInstance.Logger.Warning(
+                        "Zoom accepted the stop and kept recording anyway");
+                    return false;
+                }
+
+                PluginInstance.Logger.Warning("Zoom's recording menu did not offer a stop option");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                PluginInstance.Logger.Error("Failed to stop the recording:\n{0}", ex);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Leaves the meeting, or ends it for everyone.
+        ///
+        /// Two steps, because the toolbar's End button only opens a confirmation. If the
+        /// chosen answer is not on it the prompt is deliberately left open rather than
+        /// dismissed or answered some other way — that happens when a participant asks to end
+        /// the meeting for all, and quietly leaving instead would be the wrong call to make
+        /// on their behalf.
+        /// </summary>
+        public static bool EndMeeting(LeaveType leave, string description)
+        {
+            var surface = _surface;
+            if (surface == null)
+            {
+                PluginInstance.Logger.Warning("Ignoring '{0}': watcher not running", description);
+                return false;
+            }
+
+            try
+            {
+                var names = ZoomControls.NamesFor(leave);
+
+                bool Answer() =>
+                    surface.InvokeExactInWindowClass(ZoomControls.LeavePromptClass, names, description);
+
+                // Already open, from a previous press or from the user.
+                if (Answer())
+                {
+                    PluginInstance.Logger.Info("Answered Zoom's leave prompt with '{0}'", leave);
+                    Poll();
+                    return true;
+                }
+
+                if (!Invoke(ZoomControls.End, description))
+                {
+                    return false;
+                }
+
+                // The prompt animates in, so it is reliably absent on the first look.
+                for (var attempt = 0; attempt < 10; attempt++)
+                {
+                    Thread.Sleep(150);
+
+                    if (Answer())
+                    {
+                        PluginInstance.Logger.Info("Answered Zoom's leave prompt with '{0}'", leave);
+                        Poll();
+                        return true;
+                    }
+                }
+
+                PluginInstance.Logger.Warning(
+                    "Zoom's leave prompt does not offer '{0}' — leaving it open to answer by hand", leave);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                PluginInstance.Logger.Error("Failed to end the meeting:\n{0}", ex);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Waits briefly for the recording indicator to disappear. Zoom removes it when a
+        /// recording ends, so its absence is the only trustworthy confirmation.
+        /// </summary>
+        private static bool StoppedRecording(UiaControlSurface surface)
+        {
+            for (var attempt = 0; attempt < 10; attempt++)
+            {
+                Thread.Sleep(200);
+                surface.Refresh();
+
+                if (!surface.AnyVisibleNameMatches(ZoomControls.RecordingActive))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool FallBackToShortcut(ZoomControl control, string description)

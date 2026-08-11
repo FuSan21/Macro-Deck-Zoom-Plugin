@@ -1,9 +1,15 @@
+using SuchByte.MacroDeck.ActionButton;
+using System;
+
 namespace FuSan21.MacroDeck.Zoom.Actions
 {
     /// <summary>
     /// Start or stop recording. Recording is often not pinned to Zoom's toolbar, in which
-    /// case it is reached through the "More" menu. Zoom shows it on the toolbar by itself
-    /// while a recording is running, so stopping one works either way.
+    /// case starting one is reached through the "More" menu.
+    ///
+    /// Stopping does not mirror starting, so this action does not use the base class's
+    /// single activation: Zoom removes the accelerator from the button while a recording
+    /// runs, and pressing it opens a menu instead of stopping anything.
     /// </summary>
     public class ToggleRecordingAction : ZoomActionBase
     {
@@ -14,5 +20,17 @@ namespace FuSan21.MacroDeck.Zoom.Actions
         public override string BindableVariable { get; set; } = "zoom_is_recording";
 
         public override ZoomControl Control => ZoomControls.Record;
+
+        public override void Trigger(string clientId, ActionButton actionButton)
+        {
+            try
+            {
+                ZoomHelper.ToggleRecording(Name);
+            }
+            catch (Exception ex)
+            {
+                PluginInstance.Logger.Error("Unexpected Exception:\n{0}", ex);
+            }
+        }
     }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
@@ -23,9 +23,6 @@ namespace FuSan21.MacroDeck.Zoom
         public bool Shift { get; }
         public byte Key { get; }
 
-        /// <summary>False for controls Zoom only renders in the full meeting window.</summary>
-        public bool AvailableInFloatView { get; }
-
         /// <summary>
         /// Label prefixes to look for in Zoom's "More" panel when the control is not on the
         /// toolbar. Empty for controls that are always present.
@@ -38,16 +35,65 @@ namespace FuSan21.MacroDeck.Zoom
         public string[] OverflowNames { get; }
 
         public ZoomControl(string token, byte key, bool alt = true, bool ctrl = false, bool shift = false,
-            bool availableInFloatView = false, params string[] overflowNames)
+            params string[] overflowNames)
         {
             Token = token;
             Key = key;
             Alt = alt;
             Ctrl = ctrl;
             Shift = shift;
-            AvailableInFloatView = availableInFloatView;
             OverflowNames = overflowNames ?? new string[0];
         }
+    }
+
+    /// <summary>The six emoji reactions, each with its own accelerator.</summary>
+    public enum ReactionType
+    {
+        Clap,
+        ThumbsUp,
+        Heart,
+        Joy,
+        OpenMouth,
+        Tada,
+    }
+
+    /// <summary>
+    /// The animated reactions from the palette's "Send with effect" row. Zoom only plays
+    /// these when the camera is on, and says so in a tooltip beside them.
+    /// </summary>
+    public enum EffectType
+    {
+        Balloon,
+        Rocket,
+        ThumbsUp,
+        Joy,
+        Tada,
+        Heart,
+    }
+
+    /// <summary>
+    /// Non-verbal feedback. Each of these is a toggle rather than a one-shot: pressing it
+    /// again clears it.
+    /// </summary>
+    public enum FeedbackType
+    {
+        Yes,
+        No,
+        SlowDown,
+        SpeedUp,
+        RaiseHand,
+        Away,
+        BeRightBack,
+    }
+
+    /// <summary>
+    /// How to answer Zoom's leave confirmation. "End meeting for all" exists only for the
+    /// host; a participant who picks it will find nothing to press.
+    /// </summary>
+    public enum LeaveType
+    {
+        Leave,
+        EndForAll,
     }
 
     public static class ZoomControls
@@ -56,15 +102,32 @@ namespace FuSan21.MacroDeck.Zoom
         // view, and while sharing the full meeting window disappears entirely, replaced by
         // a floating toolbar — so all three must be searched or the plugin goes blind for
         // the whole share, losing mute and camera as well as sharing itself.
+        /// <summary>
+        /// The meeting toolbar, a child window of the full meeting window.
+        ///
+        /// This is the only Zoom surface whose controls can be activated. The floating view's
+        /// buttons expose a name and a role for screen readers and nothing else: Invoke, the
+        /// legacy default action and select all return E_NOTIMPL, in any order and with any
+        /// priming, so no automation can drive them. This toolbar implements the default
+        /// action properly.
+        ///
+        /// It is searched regardless of visibility because switching to the floating view
+        /// hides it rather than destroying it, and it keeps working while hidden — which is
+        /// what makes the floating view controllable at all.
+        /// </summary>
+        public const string ControlPanelClass = "ZPControlPanelClass";
+
         public const string FullWindowClass = "ConfMultiTabContentWndClass";
         public const string FloatWindowClass = "ZPFloatVideoWndClass";
         public const string ShareToolbarClass = "ZPFloatToolbarClass";
 
         /// <summary>
-        /// Zoom's toolbar customisation panel. Its entries can still be activated, and Zoom
-        /// then promotes the control onto the toolbar for as long as it stays active.
+        /// The window Zoom draws the "More" panel into. It is a top-level window of its own
+        /// rather than part of the meeting window's tree, so it has to be searched
+        /// explicitly — otherwise the panel opens and its entries are never found, which
+        /// looks like the action half-firing.
         /// </summary>
-        public const string OverflowToken = "More meeting controls";
+        public const string OverflowPanelClass = "ZGridMultiLevelPopupWndClass";
 
         /// <summary>
         /// Matches Zoom's recording indicator, whose presence is the only reliable signal
@@ -90,21 +153,197 @@ namespace FuSan21.MacroDeck.Zoom
 
         // Microphone, camera and end/leave are always on the toolbar, so they need no
         // overflow entry. Everything in between can be unpinned into the "More" panel.
-        public static readonly ZoomControl Mute = new ZoomControl("Alt+A", 0x41, availableInFloatView: true);
-        public static readonly ZoomControl Video = new ZoomControl("Alt+V", 0x56, availableInFloatView: true);
+        public static readonly ZoomControl Mute = new ZoomControl("Alt+A", 0x41);
+        public static readonly ZoomControl Video = new ZoomControl("Alt+V", 0x56);
         public static readonly ZoomControl End = new ZoomControl("Alt+Q", 0x51);
+
+        /// <summary>
+        /// The confirmation Zoom puts up before it lets go of a meeting. Pressing End on the
+        /// toolbar only opens this; it never leaves on its own.
+        ///
+        /// A top-level window owned by the meeting window, holding "End meeting for all",
+        /// "Leave meeting" and "Cancel" — all three plain Invoke buttons. A host sees all
+        /// three; a participant has no "End meeting for all".
+        ///
+        /// Visible labels rather than accelerators, so this path is language-dependent, the
+        /// same trade-off as the recording menu.
+        /// </summary>
+        public const string LeavePromptClass = "zLeaveWndClass";
+
+        private static readonly (LeaveType Type, string[] Names)[] LeaveNames =
+        {
+            (LeaveType.Leave, new[] { "Leave meeting" }),
+            (LeaveType.EndForAll, new[] { "End meeting for all" }),
+        };
+
+        public static string[] NamesFor(LeaveType leave)
+        {
+            foreach (var entry in LeaveNames)
+            {
+                if (entry.Type == leave) { return entry.Names; }
+            }
+
+            return LeaveNames[0].Names;
+        }
 
         public static readonly ZoomControl Record =
             new ZoomControl("Alt+R", 0x52, overflowNames: "Record");
 
+        /// <summary>
+        /// Stopping a recording takes a different route from starting one, because Zoom
+        /// relabels the button once a recording is running:
+        ///
+        ///   idle      : "Record to this computer (Alt+R)"   — carries the accelerator
+        ///   recording : "Record"                            — no accelerator at all
+        ///
+        /// Every other control is found by its accelerator token, so the lookup simply found
+        /// nothing while recording and the action did nothing. Worse, pressing the button
+        /// does not stop the recording either: it opens a menu offering "Pause recording"
+        /// and "Stop recording", in a window of its own.
+        ///
+        /// These are visible labels rather than accelerators, so unlike the rest of the
+        /// control map they are language-dependent. There is no accelerator exposed on this
+        /// path to key off instead.
+        /// </summary>
+        public const string RecordMenuClass = "RecordInProgressMenu";
+
+        public static readonly string[] RecordButtonNames = { "Record" };
+
+        public static readonly string[] StopRecordingNames = { "Stop recording" };
+
+        // Starting a share is driven like any other control: the meeting toolbar when
+        // pinned, the "More" panel when not. Stopping one is the exception — the share
+        // toolbar implements nothing at all — and goes through its own path.
         public static readonly ZoomControl Share =
-            new ZoomControl("Alt+S", 0x53, availableInFloatView: true, overflowNames: "Share");
+            new ZoomControl("Alt+S", 0x53, overflowNames: "Share");
 
         public static readonly ZoomControl Participants =
             new ZoomControl("Alt+U", 0x55, overflowNames: "Participants");
 
         public static readonly ZoomControl Chat =
             new ZoomControl("Alt+H", 0x48, overflowNames: "Chat");
+
+        /// <summary>
+        /// The window Zoom draws the reactions palette into. Unlike the "More" panel, its
+        /// buttons do not exist until the palette has been opened, so sending a reaction has
+        /// to open it first and then wait for the buttons to appear.
+        /// </summary>
+        public const string ReactionPanelClass = "ZPReactionWndClass";
+
+        /// <summary>
+        /// The chip Zoom floats over the meeting window while a feedback state is on. It is a
+        /// top-level window owned by the meeting window, exists only while some state is
+        /// active, and holds a single button that clears it.
+        /// </summary>
+        public const string FeedbackChipClass = "ZPReactionAwarenessWndClass";
+
+        /// <summary>
+        /// The emoji reactions, matched on the accelerator in each label so the lookup
+        /// survives a non-English client, like the toolbar controls.
+        ///
+        /// This also avoids a real collision. The palette's "Send with effect" row repeats
+        /// Thumbs up, Joy, Tada and Heart as plain names with no accelerator, and those come
+        /// first in the tree — matching by name would send the animated version every time.
+        /// </summary>
+        private static readonly (ReactionType Type, string Token)[] ReactionTokens =
+        {
+            (ReactionType.Clap, "Alt+Shift+4"),
+            (ReactionType.ThumbsUp, "Alt+Shift+5"),
+            (ReactionType.Heart, "Alt+Shift+6"),
+            (ReactionType.Joy, "Alt+Shift+7"),
+            (ReactionType.OpenMouth, "Alt+Shift+8"),
+            (ReactionType.Tada, "Alt+Shift+9"),
+        };
+
+        /// <summary>
+        /// The animated reactions. These carry no accelerator, so they are matched by exact
+        /// name and will not be found on a client running in another language. Zoom appends
+        /// the row's heading to the first button in it.
+        /// </summary>
+        private static readonly (EffectType Type, string[] Names)[] EffectNames =
+        {
+            (EffectType.Balloon, new[] { "Balloon Send with effect" }),
+            (EffectType.Rocket, new[] { "Rocket" }),
+            (EffectType.ThumbsUp, new[] { "Thumbs up" }),
+            (EffectType.Joy, new[] { "Joy" }),
+            (EffectType.Tada, new[] { "Tada" }),
+            (EffectType.Heart, new[] { "Heart" }),
+        };
+
+        /// <summary>
+        /// Feedback entries, with every label each one can carry.
+        ///
+        /// Both forms are needed because these are toggles and Zoom relabels them when they
+        /// are on, in two different ways: some gain a " Selected" suffix, others swap the
+        /// verb outright. Listing only the inactive label means the button works once and
+        /// then cannot be found to turn off again.
+        ///
+        ///   Yes / No / Slow down / Speed up : "Yes"                → "Yes Selected"
+        ///   Raise hand                      : "Raise hand"         → "Lower hand"
+        ///   I'm away                        : "I'm away"           → "I'm back"
+        ///   Be right back                   : "Be right back …"    → "I'm back"
+        ///
+        /// Be right back and I'm away share the "I'm back" label once either is on, so
+        /// whichever is active gets cleared. That matches what the buttons do in Zoom.
+        ///
+        /// The chip Zoom puts on the meeting window while a state is on carries the label
+        /// for the press that would clear it, which is one of these two forms but not
+        /// predictably which: "Lower hand" and "I'm back" match the active label, while
+        /// Yes / No / Slow down / Speed up drop the " Selected" suffix and lower-case the
+        /// first letter ("yes"). Searching both forms covers it either way.
+        /// </summary>
+        private static readonly (FeedbackType Type, string[] Off, string[] On)[] FeedbackLabels =
+        {
+            (FeedbackType.Yes, new[] { "Yes" }, new[] { "Yes Selected" }),
+            (FeedbackType.No, new[] { "No" }, new[] { "No Selected" }),
+            (FeedbackType.SlowDown, new[] { "Slow down" }, new[] { "Slow down Selected" }),
+            (FeedbackType.SpeedUp, new[] { "Speed up" }, new[] { "Speed up Selected" }),
+            (FeedbackType.RaiseHand, new[] { "Raise hand" }, new[] { "Lower hand" }),
+            (FeedbackType.Away, new[] { "I'm away" }, new[] { "I'm back Selected", "I'm back" }),
+            (FeedbackType.BeRightBack,
+                new[] { "Be right back Mute audio and video" }, new[] { "I'm back Selected", "I'm back" }),
+        };
+
+        public static string TokenFor(ReactionType reaction)
+        {
+            foreach (var entry in ReactionTokens)
+            {
+                if (entry.Type == reaction) { return entry.Token; }
+            }
+
+            return ReactionTokens[0].Token;
+        }
+
+        public static string[] NamesFor(EffectType effect)
+        {
+            foreach (var entry in EffectNames)
+            {
+                if (entry.Type == effect) { return entry.Names; }
+            }
+
+            return EffectNames[0].Names;
+        }
+
+        /// <summary>Labels the palette entry can carry, in either state.</summary>
+        public static string[] NamesFor(FeedbackType feedback)
+        {
+            var labels = LabelsFor(feedback);
+            var all = new string[labels.Off.Length + labels.On.Length];
+            labels.Off.CopyTo(all, 0);
+            labels.On.CopyTo(all, labels.Off.Length);
+            return all;
+        }
+
+
+        private static (string[] Off, string[] On) LabelsFor(FeedbackType feedback)
+        {
+            foreach (var entry in FeedbackLabels)
+            {
+                if (entry.Type == feedback) { return (entry.Off, entry.On); }
+            }
+
+            return (FeedbackLabels[0].Off, FeedbackLabels[0].On);
+        }
 
         public static readonly ZoomControl React =
             new ZoomControl("Ctrl+Shift+Y", 0x59, alt: false, ctrl: true, shift: true,

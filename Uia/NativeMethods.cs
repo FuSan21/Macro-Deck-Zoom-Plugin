@@ -12,6 +12,9 @@ namespace FuSan21.MacroDeck.Zoom.Uia
         [DllImport("user32.dll")]
         private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
 
+        [DllImport("user32.dll")]
+        private static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr lParam);
+
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetClassName(IntPtr hWnd, StringBuilder buffer, int maxCount);
 
@@ -23,6 +26,43 @@ namespace FuSan21.MacroDeck.Zoom.Uia
 
         [DllImport("user32.dll")]
         private static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, IntPtr extraInfo);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out Point point);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetCursorPos(int x, int y);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Point
+        {
+            public int X;
+            public int Y;
+        }
+
+        /// <summary>
+        /// Runs an action that moves the mouse, then puts the cursor back.
+        ///
+        /// Clicking is the only way to reach some Zoom controls, but warping someone's
+        /// pointer mid-sentence is its own bug. The round trip is a few milliseconds, so in
+        /// practice the cursor never appears to move.
+        /// </summary>
+        public static void PreservingCursor(Action action)
+        {
+            var restore = GetCursorPos(out var original);
+
+            try
+            {
+                action();
+            }
+            finally
+            {
+                if (restore)
+                {
+                    SetCursorPos(original.X, original.Y);
+                }
+            }
+        }
 
         private const uint KEYEVENTF_KEYUP = 0x0002;
 
@@ -55,6 +95,74 @@ namespace FuSan21.MacroDeck.Zoom.Uia
                     return true;
                 }
 
+                if (GetClassName(hWnd).IndexOf(classFragment, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    results.Add(hWnd);
+                }
+
+                return true;
+            }, IntPtr.Zero);
+
+            return results;
+        }
+
+        /// <summary>
+        /// Child windows of this class anywhere in the process, visible or not.
+        ///
+        /// This exists for Zoom's meeting toolbar (ZPControlPanelClass), which is the only
+        /// surface whose controls can actually be driven. Zoom implements the accessible
+        /// default action on that toolbar but not on the floating view's buttons, which are
+        /// a read-only description for screen readers — they report a name and a role and
+        /// reject every attempt to activate them.
+        ///
+        /// Crucially the toolbar is not destroyed when Zoom switches to the floating view;
+        /// it is merely hidden, and stays fully drivable. So visibility must NOT be required
+        /// here, unlike <see cref="FindVisibleTopLevelWindows"/> — requiring it is exactly
+        /// why the floating view appeared to be uncontrollable.
+        /// </summary>
+        public static List<IntPtr> FindChildWindows(string parentClassFragment, string childClassFragment)
+        {
+            var results = new List<IntPtr>();
+
+            EnumWindows((top, _) =>
+            {
+                // Filter parents first. Descending into every window on the desktop would
+                // mean thousands of callbacks on every poll, for a handful of candidates.
+                if (GetClassName(top).IndexOf(parentClassFragment, StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    return true;
+                }
+
+                EnumChildWindows(top, (child, __) =>
+                {
+                    if (GetClassName(child).IndexOf(childClassFragment, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        results.Add(child);
+                    }
+
+                    return true;
+                }, IntPtr.Zero);
+
+                return true;
+            }, IntPtr.Zero);
+
+            return results;
+        }
+
+        /// <summary>
+        /// Top-level windows of this class regardless of visibility.
+        ///
+        /// The meeting window needs this: switching to the floating view hides it rather
+        /// than destroying it, and the recording indicator lives there and nowhere else. A
+        /// visible-only search loses the indicator the moment the view changes, which reads
+        /// as "not recording" and turns the stop action into a start.
+        /// </summary>
+        public static List<IntPtr> FindTopLevelWindows(string classFragment)
+        {
+            var results = new List<IntPtr>();
+
+            EnumWindows((hWnd, _) =>
+            {
                 if (GetClassName(hWnd).IndexOf(classFragment, StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     results.Add(hWnd);

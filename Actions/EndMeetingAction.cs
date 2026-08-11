@@ -1,15 +1,41 @@
+using FuSan21.MacroDeck.Zoom.UI;
+using SuchByte.MacroDeck.ActionButton;
+using SuchByte.MacroDeck.GUI;
+using SuchByte.MacroDeck.GUI.CustomControls;
+using SuchByte.MacroDeck.Plugins;
+using System;
+
 namespace FuSan21.MacroDeck.Zoom.Actions
 {
     /// <summary>
-    /// Zoom asks for confirmation after this, so it does not leave the meeting on its own.
-    /// Full meeting window only.
+    /// Leaves the meeting, or ends it for everyone. Zoom asks which before it lets go, and
+    /// this answers that prompt so one press is enough. Full meeting window only.
     /// </summary>
-    public class EndMeetingAction : ZoomActionBase
+    public class EndMeetingAction : PluginAction
     {
         public override string Name => "End Meeting";
 
-        public override string Description => "Open Zoom's end/leave meeting prompt (full meeting window only)";
+        public override string Description =>
+            "Leave a Zoom meeting, or end it for everyone if you are the host (full meeting window only)";
 
-        public override ZoomControl Control => ZoomControls.End;
+        public override bool CanConfigure => true;
+
+        public override ActionConfigControl GetActionConfigControl(ActionConfigurator actionConfigurator)
+        {
+            return new ChoiceConfig<LeaveType>(this, "On press");
+        }
+
+        public override void Trigger(string clientId, ActionButton actionButton)
+        {
+            try
+            {
+                var leave = ChoiceConfig<LeaveType>.LoadConfig(Configuration)?.Choice ?? LeaveType.Leave;
+                ZoomHelper.EndMeeting(leave, $"{Name} ({leave})");
+            }
+            catch (Exception ex)
+            {
+                PluginInstance.Logger.Error("Unexpected Exception:\n{0}", ex);
+            }
+        }
     }
 }

@@ -1,7 +1,7 @@
 # Macro Deck Zoom Plugin
 
-Control Zoom meetings from Macro Deck — mute, camera, screen share, participants, chat,
-reactions and end — with **live state** on your buttons.
+Control Zoom meetings from Macro Deck — mute, camera, screen share, recording, participants,
+chat, reactions, non-verbal feedback and leave — with **live state** on your buttons.
 
 Your buttons reflect what Zoom is actually doing, including changes you make inside Zoom
 itself. Zoom is never brought to the foreground and never takes focus.
@@ -19,41 +19,43 @@ Zoom's meeting toolbar hides itself after a few seconds, and while hidden its bu
 their labels, which is how the plugin identifies them. With this setting on, everything works
 immediately in both the full meeting window and the small floating window.
 
-Without it, the plugin still works — but only after the toolbar has appeared at least once
-per meeting, which means moving your mouse over the Zoom window. After that the plugin
-remembers the controls and no longer needs the toolbar.
+Without it the plugin still works, but only once the toolbar has been on screen — which means
+moving the mouse over the Zoom window at least once.
 
 ## What works where
 
-Zoom shows either the full meeting window or a small floating window, and renders a different
-set of controls in each.
+Zoom shows either the full meeting window or a small floating window. The controls the plugin
+drives live on the meeting toolbar, and Zoom **hides** that toolbar when you switch to the
+floating view rather than destroying it — it stays fully drivable while hidden. So the same
+actions work in both views.
 
 | | Full window | Floating window | Minimised |
 |---|---|---|---|
-| Mute, Camera, Share | ✅ | ✅ | ❌ |
-| Participants, Chat, Reactions, End | ✅ | ❌ | ❌ |
+| Every action | ✅ | ✅ | ❌ |
 | Live state | ✅ | ✅ | ❌ |
 
 **Zoom cannot be read or controlled while its window is minimised.** Zoom discards its
 accessibility information entirely at that point. Use the small floating window instead of
-minimising — it keeps mute, camera and share fully working.
+minimising.
 
 ### Unpinned buttons
 
 Zoom's toolbar is configurable. Microphone, camera and end/leave are always present, but
-participants, chat, reactions, share and recording can each be removed into Zoom's **More**
+participants, chat, reactions, share and recording can each be moved into Zoom's **More**
 panel.
 
-The plugin handles both. For every one of those it looks on the toolbar first and, if the
-control is not there, opens the **More** panel and activates it from inside — so they work
-pinned or unpinned.
+The plugin handles both. It looks on the toolbar first and, if the control is not there,
+activates the entry inside the **More** panel directly — without opening the panel. Zoom keeps
+that panel's contents in the automation tree whether or not it is on screen, and opening it
+first turned out to be actively harmful: it took the keyboard focus and stopped Zoom's own
+follow-up windows (the share picker, for one) from appearing.
 
 Two things worth knowing about unpinned controls:
 
-- **Zoom keeps only one unpinned control on the toolbar at a time.** After you use one it
-  appears alongside the pinned buttons for the rest of the session, but using a second one
-  puts the first back in the panel. The plugin does not assume a promoted button is still
-  there; it re-checks every time and falls back to the panel when it is gone.
+- **Zoom keeps only one unpinned control on the toolbar at a time.** After you use one it sits
+  alongside the pinned buttons for the rest of the session, but using a second one puts the
+  first back in the panel. The plugin re-checks every time rather than assuming a promoted
+  button is still there.
 - **A control that is currently active is always shown**, so a recording started through the
   panel can be stopped straight from the toolbar.
 
@@ -64,22 +66,24 @@ pin the button, or use the keyboard shortcut fallback, if Zoom runs in another l
 
 ### Stopping a screen share
 
-Starting a share works normally. **Stopping one needs the keyboard shortcut fallback below.**
+Starting a share works like any other control. Stopping one does not.
 
-While sharing, Zoom replaces the meeting window with a floating overlay whose "Stop share"
-button advertises the standard automation patterns but does not implement them — invoking it
-fails outright. The plugin does not fall back to synthesising a mouse click, because a click
-lands on whatever window is above Zoom: with a full-screen application in front, it would be
-delivered to that application instead, silently doing something unintended somewhere else.
+While sharing, Zoom replaces the meeting window with a floating overlay, and **nothing on that
+overlay accepts programmatic activation** — Invoke and the legacy default action both fail on
+every control it exposes, its "Share option" split button included. A sweep of every window
+Zoom owns, visible or not, turned up exactly one element that can stop a share, and a real
+mouse click is the only thing it answers to.
 
-So enable the shortcut fallback if you want a deck button that both starts and stops a share.
-`zoom_is_sharing` stays accurate throughout either way.
+So this one action synthesises a click, and only this one. The cursor is put back where it was
+afterwards. Everything else in the plugin refuses to click, because a click lands on whatever
+window is above Zoom: with a full-screen application in front it would be delivered there
+instead, silently doing something unintended somewhere else.
 
 ### Keyboard shortcut fallback
 
 The configuration has an optional **Fall back to keyboard shortcuts** switch. When a control
-cannot be reached — because Zoom is minimised, or because the action does not exist in the
-floating window — the plugin sends Zoom's keyboard shortcut instead.
+cannot be reached — because Zoom is minimised, for instance — the plugin sends Zoom's keyboard
+shortcut instead.
 
 This only reaches Zoom if you have also ticked **Enable Global Shortcut** for that shortcut in
 Zoom's own keyboard settings, which is off by default. It is also fire-and-forget: the plugin
@@ -87,19 +91,39 @@ cannot observe whether it worked, so state may briefly disagree until Zoom is vi
 
 ## Actions
 
-| Action | Bindable variable | Floating window | If unpinned |
+| Action | Configurable | Bindable variable | If unpinned |
 |---|---|---|---|
-| Toggle Mute | `zoom_is_muted` | ✅ | always pinned |
-| Toggle Camera | `zoom_is_video_on` | ✅ | always pinned |
-| End Meeting | | — | always pinned |
-| Share Screen | `zoom_is_sharing` | ✅ | via **More** (stopping needs the shortcut) |
-| Toggle Recording | `zoom_is_recording` | — | via **More** |
-| Toggle Participants | | — | via **More** |
-| Toggle Chat | | — | via **More** |
-| Open Reactions | | — | via **More** |
+| Toggle Mute | | `zoom_is_muted` | always pinned |
+| Toggle Camera | | `zoom_is_video_on` | always pinned |
+| End Meeting | leave / end for all | | always pinned |
+| Share Screen | | `zoom_is_sharing` | via **More** |
+| Toggle Recording | | `zoom_is_recording` | via **More** |
+| Toggle Participants | | | via **More** |
+| Toggle Chat | | | via **More** |
+| Send Reaction | which emoji | | via **More** |
+| Send Animated Reaction | which effect | | via **More** |
+| Toggle Feedback | which state | | via **More** |
 
-`End Meeting` opens Zoom's confirmation prompt rather than leaving immediately, and
-`Open Reactions` opens the reactions panel rather than sending a specific reaction.
+**End Meeting** answers Zoom's confirmation for you. Zoom never leaves a meeting on a single
+press — it asks first — so the action presses End and then answers the prompt with whichever
+you configured. "End meeting for all" only exists for the host; if you are a participant and
+ask for it, the prompt is left open for you to answer by hand rather than quietly leaving
+instead.
+
+**Toggle Recording** takes two steps in the stop direction. Zoom relabels the button while
+recording, drops its accelerator, and opens a Pause/Stop menu instead of stopping, so the
+plugin presses through that menu and then confirms the recording indicator has actually gone —
+Zoom will accept the stop and keep recording otherwise.
+
+**Send Reaction** covers the six emoji (Clap, Thumbs up, Heart, Joy, Open mouth, Tada), matched
+on their accelerators. **Send Animated Reaction** covers the "Send with effect" row (Balloon,
+Rocket, Thumbs up, Joy, Tada, Heart) — Zoom only plays these with the camera on.
+
+**Toggle Feedback** covers Yes, No, Slow down, Speed up, Raise hand, I'm away and Be right back.
+These are states rather than one-shots, and pressing the same button again clears the state.
+Clearing goes through the chip Zoom floats over the meeting window while a state is on, so it
+never opens the reactions palette; setting has to open it, because that chip does not exist
+until something is active.
 
 ## Variables
 
@@ -134,11 +158,21 @@ and clears the variables. The toolbar icon is full colour while enabled and grey
 
 ## How it works
 
-Zoom exposes no stable automation ids — the ids it reports change with every window instance —
-so controls are found by matching the keyboard accelerator that Zoom embeds in each button's
-label (`Alt+A`, `Alt+V`, `Alt+S`, …). That token is identical in the full and floating windows
-and does not change with the display language, unlike the visible words.
+Zoom ships no native UI Automation provider for its meeting surfaces. Everything arrives
+through the system's MSAA-to-UIA proxy, which means a control is only drivable if Zoom
+implemented the old `accDoDefaultAction` behind it — and it mostly did not. The meeting toolbar
+is the exception, and it is the surface this plugin drives.
+
+Zoom exposes no stable automation ids either — the ids it reports change with every window
+instance — so controls are found by matching the keyboard accelerator that Zoom embeds in each
+button's label (`Alt+A`, `Alt+V`, `Alt+S`, …). That token is identical in the full and floating
+windows and does not change with the display language, unlike the visible words. A few
+surfaces expose no accelerator at all (the recording menu, the leave prompt, the reactions
+palette's feedback entries); those are matched on their visible names and are English-only.
 
 State is read from the toolbar buttons' own labels. A button always describes *you*, whereas
 every participant has a video tile carrying their own state — and the tile Zoom renders first
-belongs to whoever is currently speaking, not to you.
+belongs to whoever is currently speaking, not to you. Recording is the one exception: it has no
+button label to read, so it is detected by the presence of Zoom's recording indicator, searched
+fresh every poll. Zoom's provider will happily answer property reads on an element it has
+already destroyed, so anything whose *presence* carries meaning can never be cached.
