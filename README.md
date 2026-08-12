@@ -57,7 +57,9 @@ Two things worth knowing about unpinned controls:
   first back in the panel. The plugin re-checks every time rather than assuming a promoted
   button is still there.
 - **A control that is currently active is always shown**, so a recording started through the
-  panel can be stopped straight from the toolbar.
+  panel is normally back on the toolbar to be stopped. Not while you are sharing, though — the
+  share overlay takes the meeting window's place and the promoted button goes with it, so the
+  plugin falls back to the panel in both directions.
 
 One caveat: toolbar buttons are matched on the keyboard accelerator in their label, which does
 not change with language, whereas entries in the **More** panel carry no accelerator and have
@@ -113,7 +115,8 @@ instead.
 **Toggle Recording** takes two steps in the stop direction. Zoom relabels the button while
 recording, drops its accelerator, and opens a Pause/Stop menu instead of stopping, so the
 plugin presses through that menu and then confirms the recording indicator has actually gone —
-Zoom will accept the stop and keep recording otherwise.
+Zoom will accept the stop and keep recording otherwise. The button is reached on the toolbar or
+in the **More** panel, so an unpinned Record stops as readily as it starts.
 
 **Send Reaction** covers the six emoji (Clap, Thumbs up, Heart, Joy, Open mouth, Tada), matched
 on their accelerators. **Send Animated Reaction** covers the "Send with effect" row (Balloon,

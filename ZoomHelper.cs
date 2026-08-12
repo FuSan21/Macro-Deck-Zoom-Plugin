@@ -315,6 +315,14 @@ namespace FuSan21.MacroDeck.Zoom
         /// runs Zoom drops the accelerator from the button's label, so the usual lookup finds
         /// nothing, and pressing the button opens a menu rather than stopping anything. The
         /// menu lives in a window of its own, so it has to be reached separately.
+        ///
+        /// The button is reached the same two ways starting uses — the toolbar first, the
+        /// "More" panel when the control is unpinned. Zoom does promote a running recording's
+        /// button onto the toolbar, so the first route usually answers, but not while a share
+        /// is in progress: the share replaces the meeting window with its own overlay and the
+        /// promoted button goes with it. Without the panel fallback, stopping was impossible
+        /// for anyone who had unpinned Record and then shared their screen. The panel entry
+        /// opens the same Pause/Stop menu the button does.
         /// </summary>
         public static bool ToggleRecording(string description)
         {
@@ -334,7 +342,8 @@ namespace FuSan21.MacroDeck.Zoom
             {
                 surface.Refresh();
 
-                if (!surface.InvokeExact(ZoomControls.RecordButtonNames, description))
+                if (!surface.InvokeExact(ZoomControls.RecordButtonNames, description) &&
+                    !surface.ActivateFromOverflow(ZoomControls.Record.OverflowNames, description))
                 {
                     PluginInstance.Logger.Warning(
                         "Could not open Zoom's recording menu to stop the recording");
