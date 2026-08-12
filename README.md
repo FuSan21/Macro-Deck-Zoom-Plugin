@@ -170,9 +170,18 @@ windows and does not change with the display language, unlike the visible words.
 surfaces expose no accelerator at all (the recording menu, the leave prompt, the reactions
 palette's feedback entries); those are matched on their visible names and are English-only.
 
-State is read from the toolbar buttons' own labels. A button always describes *you*, whereas
-every participant has a video tile carrying their own state — and the tile Zoom renders first
-belongs to whoever is currently speaking, not to you. Recording is the one exception: it has no
-button label to read, so it is detected by the presence of Zoom's recording indicator, searched
+Mute and camera state is read from the toolbar buttons' own labels. A button always describes
+*you*, whereas every participant has a video tile carrying their own state — and the tile Zoom
+renders first belongs to whoever is currently speaking, not to you.
+
+Recording has no button label to read, so it is detected by the presence of a marker, searched
 fresh every poll. Zoom's provider will happily answer property reads on an element it has
 already destroyed, so anything whose *presence* carries meaning can never be cached.
+
+The marker read is the one on your own video tile — part of the tile's accessible description,
+never drawn on screen, exposed for screen readers only. Zoom's visible recording indicators are
+toolbar decorations and vanish from the tree entirely while the toolbar is auto-hiding, whereas
+the tile description does not, which is what keeps recording readable without **Keep meeting
+controls visible**. It is also the only marker that distinguishes *your* recording from someone
+else's: Zoom puts a notice on your toolbar when another participant starts recording, so a
+toolbar indicator would report a recording you cannot stop.

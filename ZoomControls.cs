@@ -130,25 +130,43 @@ namespace FuSan21.MacroDeck.Zoom
         public const string OverflowPanelClass = "ZGridMultiLevelPopupWndClass";
 
         /// <summary>
-        /// Matches Zoom's recording indicator, whose presence is the only reliable signal
-        /// that a recording is running. Zoom words it differently depending on which window
-        /// is showing, and both forms are needed:
+        /// Matches the recording marker on the local user's own video tile, whose presence is
+        /// the signal that <em>this</em> user is recording:
         ///
-        ///   full window   : "Open recording popup, Computer recording is on"
-        ///   share overlay : "Recording on this computer"
+        ///   "Fuad Hasan(Host, me), Computer audio muted,Video off,Recording locally"
         ///
-        /// When no recording is running the indicator is removed from the tree altogether,
-        /// so absence means off — there is no "recording is off" label to look for.
+        /// Nothing here is drawn on screen. The string is the accessible description of a
+        /// video tile, exposed for screen readers only, which is exactly why it is the one
+        /// worth reading: it owes nothing to the toolbar and so survives the auto-hide that
+        /// removes every visible indicator from the tree. Recording stays readable without
+        /// "Keep meeting controls visible".
+        ///
+        /// Zoom also decorates the toolbar while recording — "Open recording popup, Computer
+        /// recording is on" in the meeting window, "Recording on this computer" over a share.
+        /// Both are deliberately ignored. Zoom raises a notice of the same shape when
+        /// <em>someone else</em> starts recording, so matching them reports a recording this
+        /// user did not start and cannot stop, and the toggle would then act on a recording
+        /// that is not theirs. Per-tile wording has no such problem: there is one pane per
+        /// participant, each naming its own, and the local-user marker picks out the right
+        /// one. Note the marker moves — "(Host, me)" alone in a meeting, "(Me)" once someone
+        /// else joins — so it is matched on the "me)" ending the two share.
+        ///
+        /// When no recording is running the marker is absent from the string, and when the
+        /// tile itself is gone there is nothing to find, so absence means off — there is no
+        /// "not recording" wording to look for.
         ///
         /// Whole-word "recording" is what keeps this honest. The toolbar also carries a
         /// "Record" button, a "Record options" menu, and a "Record row 2, column 2 …" entry
         /// in the "More" panel, none of which track state — the plain "Record" button reads
         /// identically whether or not a recording is in progress. Matching "record" loosely
         /// would latch onto those and report recording forever; Zoom's "Record on this
-        /// Computer" menu entry, which *starts* a recording, is ruled out the same way.
+        /// Computer" menu entry, which *starts* a recording, is ruled out the same way. The
+        /// word is left unqualified after that, rather than pinned to the observed "recording
+        /// locally", so that whatever Zoom writes for a cloud recording is covered too — the
+        /// local-user anchor is what makes the match safe, not the trailing word.
         /// </summary>
         public static readonly Regex RecordingActive = new Regex(
-            @"recording\s+is\s+on\b|\brecording\s+on\s+this\s+computer\b",
+            @"\bme\).*?\brecording\b",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // Microphone, camera and end/leave are always on the toolbar, so they need no
