@@ -9,4 +9,11 @@
         <WarningsAsErrors>CS8602</WarningsAsErrors>
     </PropertyGroup>
 
+    <!-- Zoom is driven through Windows APIs, so the plugin and its tests only target Windows. -->
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+            <_Parameter1>windows</_Parameter1>
+        </AssemblyAttribute>
+    </ItemGroup>
+
 </Project>

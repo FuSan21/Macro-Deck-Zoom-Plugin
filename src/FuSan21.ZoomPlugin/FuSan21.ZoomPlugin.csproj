@@ -8,6 +8,7 @@
         <AssemblyName>FuSan21.ZoomPlugin</AssemblyName>
         <RootNamespace>FuSan21.ZoomPlugin</RootNamespace>
         <IsPackable>false</IsPackable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <UserSecretsId>FuSan21.ZoomPlugin-PluginDevelopment</UserSecretsId>
     </PropertyGroup>
 
@@ -29,6 +30,9 @@
         <PackageReference Include="MacroDeck.Plugin.Hosting" />
         <PackageReference Include="MacroDeck.Plugin.Serilog" />
         <PackageReference Include="MacroDeck.Sdk" />
+        <!-- COM definitions only. FlaUI and System.Windows.Automation need the Windows Desktop runtime,
+             which Macro Deck does not ship. -->
+        <PackageReference Include="Interop.UIAutomationClient" />
     </ItemGroup>
 
     <!-- The SDK reads the manifest from the content root at startup and resolves the icon path against
