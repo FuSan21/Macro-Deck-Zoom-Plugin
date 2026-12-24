@@ -40,6 +40,8 @@ internal sealed class PaletteAction : IActionDefinition, IStateProviderActionDef
 
 	public TimeSpan StatePollInterval => TimeSpan.FromSeconds(1);
 
+	public TimeSpan IconPollInterval => TimeSpan.FromSeconds(1);
+
 	/// <summary>Matched by accelerator, because the effects repeat some of the names.</summary>
 	public static PaletteAction Reaction(ZoomWatcher watcher, ZoomController controller) => new(
 		watcher, controller, "reaction", Strings.Actions.Reaction.Label(), needsCamera: false,

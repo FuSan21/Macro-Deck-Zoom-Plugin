@@ -29,11 +29,11 @@ internal sealed class FeedbackAction(ZoomWatcher watcher, ZoomController control
 	[
 		new("active", MacroDeckStrings.States.Active())
 		{
-			DefaultAppearance = new ActionStateAppearance { BackgroundColor = "#2b6cb0", LabelColor = "#ffffff" },
+			DefaultAppearance = new ActionStateAppearance { Label = "", BackgroundColor = "#2b6cb0", LabelColor = "#ffffff" },
 		},
 		new("inactive", MacroDeckStrings.States.Inactive())
 		{
-			DefaultAppearance = new ActionStateAppearance { BackgroundColor = "#4a5568", LabelColor = "#ffffff" },
+			DefaultAppearance = new ActionStateAppearance { Label = "", BackgroundColor = "#4a5568", LabelColor = "#ffffff" },
 		},
 		CallStates.Unavailable,
 	];
@@ -66,6 +66,8 @@ internal sealed class FeedbackAction(ZoomWatcher watcher, ZoomController control
 	public MacroDeckPlatform Platforms => MacroDeckPlatform.Windows;
 
 	public TimeSpan StatePollInterval => TimeSpan.FromSeconds(1);
+
+	public TimeSpan IconPollInterval => TimeSpan.FromSeconds(1);
 
 	public Task<ActionStateSnapshot?> GetActionStateAsync(
 		IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>

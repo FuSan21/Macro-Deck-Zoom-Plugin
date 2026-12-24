@@ -32,7 +32,7 @@ internal sealed partial class SwitchAction : IActionDefinition, IStateProviderAc
 			offState,
 			new ActionStateDefinition(Unavailable, MacroDeckStrings.States.Unavailable())
 			{
-				DefaultAppearance = new ActionStateAppearance { BackgroundColor = "#4a5568", LabelColor = "#cbd5e0" },
+				DefaultAppearance = new ActionStateAppearance { Label = "", BackgroundColor = "#4a5568", LabelColor = "#cbd5e0" },
 			},
 		];
 		Parameters =
@@ -60,6 +60,8 @@ internal sealed partial class SwitchAction : IActionDefinition, IStateProviderAc
 
 	public TimeSpan StatePollInterval => TimeSpan.FromSeconds(1);
 
+	public TimeSpan IconPollInterval => TimeSpan.FromSeconds(1);
+
 	public Task<ActionStateSnapshot?> GetActionStateAsync(
 		IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>
 		Task.FromResult<ActionStateSnapshot?>(new ActionStateSnapshot(_states, _control.Read(_watcher.Snapshot) switch
@@ -77,7 +79,7 @@ internal sealed partial class SwitchAction : IActionDefinition, IStateProviderAc
 
 	private static ActionStateDefinition State(string id, LocalizedText label, string color) => new(id, label)
 	{
-		DefaultAppearance = new ActionStateAppearance { BackgroundColor = color, LabelColor = "#ffffff" },
+		DefaultAppearance = new ActionStateAppearance { Label = "", BackgroundColor = color, LabelColor = "#ffffff" },
 	};
 
 	private sealed class Executor(SwitchAction action) : IActionExecutor

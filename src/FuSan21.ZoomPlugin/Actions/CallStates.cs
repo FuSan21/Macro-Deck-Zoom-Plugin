@@ -9,13 +9,17 @@ internal static class CallStates
 {
 	private static readonly IReadOnlyList<ActionStateDefinition> _states =
 	[
-		new("available", Strings.States.Available()),
+		new("available", Strings.States.Available())
+		{
+			// Buttons start with the icon only. Otherwise Macro Deck writes the state across it.
+			DefaultAppearance = new ActionStateAppearance { Label = "" },
+		},
 		Unavailable,
 	];
 
 	public static ActionStateDefinition Unavailable => new("unavailable", MacroDeckStrings.States.Unavailable())
 	{
-		DefaultAppearance = new ActionStateAppearance { BackgroundColor = "#4a5568", LabelColor = "#cbd5e0" },
+		DefaultAppearance = new ActionStateAppearance { Label = "", BackgroundColor = "#4a5568", LabelColor = "#cbd5e0" },
 	};
 
 	public static ActionStateSnapshot Snapshot(ZoomSnapshot snapshot) =>

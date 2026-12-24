@@ -16,11 +16,11 @@ internal sealed class LeaveCallAction(ZoomWatcher watcher, ZoomController contro
 	[
 		new("available", Strings.States.Available())
 		{
-			DefaultAppearance = new ActionStateAppearance { BackgroundColor = "#c53030", LabelColor = "#ffffff" },
+			DefaultAppearance = new ActionStateAppearance { Label = "", BackgroundColor = "#c53030", LabelColor = "#ffffff" },
 		},
 		new("unavailable", MacroDeckStrings.States.Unavailable())
 		{
-			DefaultAppearance = new ActionStateAppearance { BackgroundColor = "#4a5568", LabelColor = "#cbd5e0" },
+			DefaultAppearance = new ActionStateAppearance { Label = "", BackgroundColor = "#4a5568", LabelColor = "#cbd5e0" },
 		},
 	];
 
@@ -43,6 +43,8 @@ internal sealed class LeaveCallAction(ZoomWatcher watcher, ZoomController contro
 	public MacroDeckPlatform Platforms => MacroDeckPlatform.Windows;
 
 	public TimeSpan StatePollInterval => TimeSpan.FromSeconds(1);
+
+	public TimeSpan IconPollInterval => TimeSpan.FromSeconds(1);
 
 	public Task<ActionStateSnapshot?> GetActionStateAsync(
 		IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>
