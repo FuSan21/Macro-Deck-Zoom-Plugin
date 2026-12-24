@@ -47,6 +47,7 @@ public static class ZoomStateReader
 				Call = previous.Call,
 				Stale = true,
 				UnreadableSince = since,
+				RecordingMayBePaused = previous.RecordingMayBePaused,
 			};
 	}
 
@@ -62,14 +63,21 @@ public static class ZoomStateReader
 		previous = previous with { UnreadableSince = null };
 		if (sameMeeting && reading.ToolbarPresent && reading.Window != MeetingWindow.None)
 		{
-			return (InCall(reading, call) with { UnrecognisedSince = UnrecognisedSince(previous, reading, now) }, transitions);
+			return (InCall(previous, reading, call) with { UnrecognisedSince = UnrecognisedSince(previous, reading, now) }, transitions);
 		}
 
 		if (sameMeeting && reading.Window != MeetingWindow.None)
 		{
 			var hiddenSince = previous.HiddenSince ?? now;
 			return (now - hiddenSince >= HiddenHoldBack
-				? new ZoomSnapshot { Observed = true, Status = ZoomStatus.ControlsHidden, Call = call, HiddenSince = hiddenSince }
+				? new ZoomSnapshot
+				{
+					Observed = true,
+					Status = ZoomStatus.ControlsHidden,
+					Call = call,
+					HiddenSince = hiddenSince,
+					RecordingMayBePaused = previous.RecordingMayBePaused,
+				}
 				: previous with { Stale = true, HiddenSince = hiddenSince, GoneSince = null }, transitions);
 		}
 
@@ -107,7 +115,7 @@ public static class ZoomStateReader
 				transitions.Add(new CallTransition.Started());
 			}
 
-			return InCall(reading, new CallRecord(processId, joined ? now : null)) with
+			return InCall(previous with { RecordingMayBePaused = false }, reading, new CallRecord(processId, joined ? now : null)) with
 			{
 				UnrecognisedSince = UnrecognisedSince(previous, reading, now),
 			};
@@ -131,22 +139,31 @@ public static class ZoomStateReader
 	private static DateTimeOffset? UnrecognisedSince(ZoomSnapshot previous, ZoomReading reading, DateTimeOffset now) =>
 		reading is { Muted: null, VideoOn: null } ? previous.UnrecognisedSince ?? now : null;
 
-	private static ZoomSnapshot InCall(ZoomReading reading, CallRecord call) => new()
+	private static ZoomSnapshot InCall(ZoomSnapshot previous, ZoomReading reading, CallRecord call)
 	{
-		Observed = true,
-		Status = ZoomStatus.InCall,
-		Call = call,
-		Muted = reading.Muted,
-		VideoOn = reading.VideoOn,
-		HandRaised = reading.OwnTile?.HandRaised,
-		Feedback = reading.OwnTile?.Feedback,
-		ReactionShown = reading.OwnTile?.ReactionShown,
-		// A hidden sharing toolbar must not look like a stopped share, so "off" needs the tile's word.
-		Sharing = reading.SharingToolbarVisible ? true : reading.OwnTile?.Sharing,
-		Recording = reading.OwnTile?.Recording ?? reading.RecordingLabel,
-		ChatOpen = reading.ChatOpen,
-		PeopleOpen = reading.PeopleOpen,
-	};
+		var recording = reading.RecordingLabel == true || reading.OwnTile?.Recording == true ? true
+			: reading.RecordingLabel == false ? false
+			// The tile drops a paused recording, and the button may have left the toolbar.
+			: previous.RecordingMayBePaused ? null
+			: reading.OwnTile?.Recording;
+		return new ZoomSnapshot
+		{
+			Observed = true,
+			Status = ZoomStatus.InCall,
+			Call = call,
+			Muted = reading.Muted,
+			VideoOn = reading.VideoOn,
+			HandRaised = reading.OwnTile?.HandRaised,
+			Feedback = reading.OwnTile?.Feedback,
+			ReactionShown = reading.OwnTile?.ReactionShown,
+			// A hidden sharing toolbar must not look like a stopped share, so "off" needs the tile's word.
+			Sharing = reading.SharingToolbarVisible ? true : reading.OwnTile?.Sharing,
+			Recording = recording,
+			RecordingMayBePaused = recording ?? previous.RecordingMayBePaused,
+			ChatOpen = reading.ChatOpen,
+			PeopleOpen = reading.PeopleOpen,
+		};
+	}
 
 	private static CallTransition.Ended End(CallRecord call, DateTimeOffset at) =>
 		new(call.StartedAt is { } started ? at - started : null);

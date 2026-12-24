@@ -94,6 +94,9 @@ public sealed record ZoomSnapshot
 
 	public bool? Recording { get; init; }
 
+	/// <summary>A recording was seen in this call and its end was not, so it may be paused.</summary>
+	public bool RecordingMayBePaused { get; init; }
+
 	public bool? ChatOpen { get; init; }
 
 	public bool? PeopleOpen { get; init; }

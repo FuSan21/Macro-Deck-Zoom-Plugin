@@ -161,7 +161,7 @@ public sealed partial class ZoomController
 					return (false, ActionResult.Success(control.StateOf(target)));
 				}
 
-				var pressed = await surface.PressAsync(target ? choice.TurnOn : choice.TurnOff, stop).ConfigureAwait(false);
+				var pressed = await PressAsync(target ? choice.TurnOn : choice.TurnOff, stop).ConfigureAwait(false);
 				if (PressProblem(pressed) is { } failure)
 				{
 					return (false, failure);
@@ -188,9 +188,14 @@ public sealed partial class ZoomController
 				return problem;
 			}
 
+			if (needsCamera && snapshot is { Stale: false, VideoOn: false })
+			{
+				return ActionResult.Failed(ActionErrorCodes.ProviderRejected, Strings.Errors.CameraNeeded());
+			}
+
 			return await InPaletteAsync(async () =>
 			{
-				var pressed = await watcher.Surface.PressAsync(reaction, stop).ConfigureAwait(false);
+				var pressed = await PressAsync(reaction, stop).ConfigureAwait(false);
 				if (needsCamera && pressed == PressOutcome.Disabled)
 				{
 					return (false, ActionResult.Failed(ActionErrorCodes.ProviderRejected, Strings.Errors.CameraNeeded()));
@@ -228,9 +233,9 @@ public sealed partial class ZoomController
 		}
 
 		var (pressed, result) = await step().ConfigureAwait(false);
-		if (opened && !pressed && await surface.IsOpenAsync(ZoomArea.Palette, stop).ConfigureAwait(false))
+		if (opened && !pressed)
 		{
-			await PressMovableAsync(_react, stop).ConfigureAwait(false);
+			await surface.ClosePaletteAsync(stop).ConfigureAwait(false);
 		}
 
 		return result;
@@ -244,7 +249,7 @@ public sealed partial class ZoomController
 		var surface = watcher.Surface;
 		if (!await surface.IsOpenAsync(ZoomArea.RecordingMenu, stop).ConfigureAwait(false))
 		{
-			var pressed = await surface.PressAsync(_recordWhileOn, stop).ConfigureAwait(false);
+			var pressed = await PressAsync(_recordWhileOn, stop).ConfigureAwait(false);
 			if (pressed == PressOutcome.NotFound)
 			{
 				pressed = await PressMoreAsync(_record.MoreEntry, stop).ConfigureAwait(false);
@@ -257,13 +262,15 @@ public sealed partial class ZoomController
 		}
 
 		return await WaitAsync(() => surface.ExistsAsync(_stopRecording, stop), _promptLimit, stop).ConfigureAwait(false)
-			? PressProblem(await surface.PressAsync(_stopRecording, stop).ConfigureAwait(false))
+			? PressProblem(await PressAsync(_stopRecording, stop).ConfigureAwait(false))
 			: ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.StopRecordingNotOffered());
 	}
 
 	private async Task<ActionResult> StopShareAsync(ZoomSwitch control, CancellationToken stop)
 	{
+		await WaitForGapAsync(stop).ConfigureAwait(false);
 		var clicked = await watcher.Surface.ClickStopShareAsync(stop).ConfigureAwait(false);
+		_lastPress = time.GetUtcNow();
 		if (clicked != StopShareOutcome.Clicked)
 		{
 			return clicked switch
@@ -288,7 +295,7 @@ public sealed partial class ZoomController
 
 	private async Task<PressOutcome> PressMovableAsync(MovableButton button, CancellationToken stop)
 	{
-		var pressed = await watcher.Surface.PressAsync(
+		var pressed = await PressAsync(
 			new ZoomTarget(ZoomArea.Toolbar, LabelMatch.Token, button.Token), stop).ConfigureAwait(false);
 		return pressed == PressOutcome.NotFound ? await PressMoreAsync(button.MoreEntry, stop).ConfigureAwait(false) : pressed;
 	}
@@ -298,14 +305,14 @@ public sealed partial class ZoomController
 	{
 		var surface = watcher.Surface;
 		var target = new ZoomTarget(ZoomArea.More, LabelMatch.Prefix, entry);
-		var pressed = await surface.PressAsync(target, stop).ConfigureAwait(false);
+		var pressed = await PressAsync(target, stop).ConfigureAwait(false);
 		if (pressed != PressOutcome.NotFound || await surface.IsOpenAsync(ZoomArea.More, stop).ConfigureAwait(false))
 		{
 			return pressed;
 		}
 
 		// Zoom builds the menu the first time it opens in a meeting.
-		pressed = await surface.PressAsync(_more, stop).ConfigureAwait(false);
+		pressed = await PressAsync(_more, stop).ConfigureAwait(false);
 		if (pressed is not (PressOutcome.Pressed or PressOutcome.Uncertain))
 		{
 			return pressed;
@@ -313,10 +320,10 @@ public sealed partial class ZoomController
 
 		if (await WaitAsync(() => surface.ExistsAsync(target, stop), _promptLimit, stop).ConfigureAwait(false))
 		{
-			return await surface.PressAsync(target, stop).ConfigureAwait(false);
+			return await PressAsync(target, stop).ConfigureAwait(false);
 		}
 
-		await surface.PressAsync(_more, stop).ConfigureAwait(false);
+		await PressAsync(_more, stop).ConfigureAwait(false);
 		return PressOutcome.NotFound;
 	}
 }

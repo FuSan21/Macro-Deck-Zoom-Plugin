@@ -67,6 +67,13 @@ internal static unsafe partial class NativeMethods
 		return under != 0 && GetAncestor(under, RootAncestor) == GetAncestor(window, RootAncestor);
 	}
 
+	/// <summary>Sends Escape to one window only. It does not touch the keyboard or the focus.</summary>
+	public static void SendEscape(nint window)
+	{
+		_ = PostMessageW(window, 0x0100, 0x1B, 0x00010001);
+		_ = PostMessageW(window, 0x0101, 0x1B, unchecked((nint)0xC0010001));
+	}
+
 	/// <summary>One click of the primary button at the cursor. False when Windows refused the input.</summary>
 	public static bool Click()
 	{
@@ -169,6 +176,9 @@ internal static unsafe partial class NativeMethods
 
 	[LibraryImport("user32.dll")]
 	private static partial nint GetAncestor(nint window, uint flags);
+
+	[LibraryImport("user32.dll")]
+	private static partial int PostMessageW(nint window, uint message, nint wParam, nint lParam);
 
 	[LibraryImport("user32.dll")]
 	private static partial short GetAsyncKeyState(int key);

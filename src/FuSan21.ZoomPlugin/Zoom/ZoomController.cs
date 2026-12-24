@@ -18,11 +18,15 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 	private static readonly TimeSpan _promptLimit = TimeSpan.FromSeconds(2);
 	private static readonly TimeSpan _step = TimeSpan.FromMilliseconds(100);
 
+	/// <summary>Zoom ignores a press that directly follows another one. A gap of 0.25 s was enough.</summary>
+	private static readonly TimeSpan _pressGap = TimeSpan.FromMilliseconds(400);
+
 	private static readonly ZoomTarget _leaveButton = new(ZoomArea.Toolbar, LabelMatch.Token, ZoomTokens.Leave);
 	private static readonly ZoomTarget _leaveMeeting = new(ZoomArea.LeavePrompt, LabelMatch.Exact, "Leave meeting");
 	private static readonly ZoomTarget _endForAll = new(ZoomArea.LeavePrompt, LabelMatch.Exact, "End meeting for all");
 
 	private readonly SemaphoreSlim _turn = new(1, 1);
+	private DateTimeOffset _lastPress = DateTimeOffset.MinValue;
 
 	/// <summary>Switches a toolbar button that is always there: microphone or camera.</summary>
 	/// <param name="wanted">The state to reach, or null to toggle.</param>
@@ -47,7 +51,7 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 				return ActionResult.Success(state);
 			}
 
-			var pressed = await watcher.Surface.PressAsync(new ZoomTarget(ZoomArea.Toolbar, LabelMatch.Token, token), stop).ConfigureAwait(false);
+			var pressed = await PressAsync(new ZoomTarget(ZoomArea.Toolbar, LabelMatch.Token, token), stop).ConfigureAwait(false);
 			if (PressProblem(pressed) is { } failure)
 			{
 				return failure;
@@ -70,7 +74,7 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 			var surface = watcher.Surface;
 			if (!await surface.IsOpenAsync(ZoomArea.LeavePrompt, token).ConfigureAwait(false))
 			{
-				if (PressProblem(await surface.PressAsync(_leaveButton, token).ConfigureAwait(false)) is { } failure)
+				if (PressProblem(await PressAsync(_leaveButton, token).ConfigureAwait(false)) is { } failure)
 				{
 					return failure;
 				}
@@ -85,7 +89,7 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 					: ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.PromptNotRecognised());
 			}
 
-			if (PressProblem(await surface.PressAsync(answer, token).ConfigureAwait(false)) is { } refused)
+			if (PressProblem(await PressAsync(answer, token).ConfigureAwait(false)) is { } refused)
 			{
 				return refused;
 			}
@@ -113,6 +117,27 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 		PressOutcome.Disabled => ActionResult.Failed(ActionErrorCodes.ProviderRejected, Strings.Errors.ButtonDisabled()),
 		_ => ActionResult.Failed(ActionErrorCodes.ProviderRejected, Strings.Errors.PressRefused()),
 	};
+
+	private async Task WaitForGapAsync(CancellationToken cancellationToken)
+	{
+		var wait = _lastPress + _pressGap - time.GetUtcNow();
+		if (wait > TimeSpan.Zero)
+		{
+			await Task.Delay(wait, time, cancellationToken).ConfigureAwait(false);
+		}
+	}
+
+	private async Task<PressOutcome> PressAsync(ZoomTarget target, CancellationToken cancellationToken)
+	{
+		await WaitForGapAsync(cancellationToken).ConfigureAwait(false);
+		var outcome = await watcher.Surface.PressAsync(target, cancellationToken).ConfigureAwait(false);
+		if (outcome is PressOutcome.Pressed or PressOutcome.Uncertain)
+		{
+			_lastPress = time.GetUtcNow();
+		}
+
+		return outcome;
+	}
 
 	private async Task<bool> SeesAsync(Func<ZoomSnapshot, bool> expected, CancellationToken cancellationToken)
 	{

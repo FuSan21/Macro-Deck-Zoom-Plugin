@@ -228,6 +228,30 @@ public sealed class ZoomStateReaderTests
 	}
 
 	[Test]
+	public void A_paused_recording_is_never_reported_as_off()
+	{
+		var tile = _inCall.OwnTile!;
+		See(_inCall);
+		Assert.That(_snapshot.Recording, Is.False);
+		See(_inCall with { OwnTile = tile with { Recording = true }, RecordingLabel = true });
+		Assert.That(_snapshot.Recording, Is.True);
+
+		// Paused: the tile says nothing, first with the button on the toolbar, then without it.
+		See(_inCall with { RecordingLabel = true });
+		Assert.That(_snapshot.Recording, Is.True);
+		See(_inCall);
+		Assert.That(_snapshot.Recording, Is.Null);
+		See(_minimised, 10);
+		See(_minimised, 10);
+		See(_inCall);
+		Assert.That(_snapshot.Recording, Is.Null);
+
+		See(_inCall with { RecordingLabel = false });
+		See(_inCall);
+		Assert.That(_snapshot.Recording, Is.False);
+	}
+
+	[Test]
 	public void Without_the_own_tile_hand_and_feedback_are_unknown_and_recording_uses_the_toolbar()
 	{
 		See(_inCall with { OwnTile = null, RecordingLabel = true });

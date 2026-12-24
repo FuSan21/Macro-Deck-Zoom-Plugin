@@ -150,6 +150,23 @@ public sealed partial class PluginTests
 	}
 
 	[Test]
+	public async Task Two_quick_presses_both_reach_zoom()
+	{
+		await JoinAsync();
+		var last = DateTimeOffset.MinValue;
+		_zoom.OnPress = label =>
+		{
+			// Zoom takes a press that comes too soon and does nothing with it.
+			var tooSoon = _time.GetUtcNow() - last < TimeSpan.FromMilliseconds(250);
+			last = _time.GetUtcNow();
+			return tooSoon ? PressOutcome.Pressed : _zoom.React(label);
+		};
+
+		Assert.That((await RunAsync("microphone", "mode", "toggle")).Succeeded, Is.True);
+		Assert.That((await RunAsync("microphone", "mode", "toggle")).Succeeded, Is.True);
+	}
+
+	[Test]
 	public async Task An_unknown_mode_is_refused()
 	{
 		await JoinAsync();

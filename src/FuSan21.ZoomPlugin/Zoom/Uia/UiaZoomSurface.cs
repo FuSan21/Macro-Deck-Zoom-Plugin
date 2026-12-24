@@ -12,7 +12,12 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 	private const string SharingClass = "ZPFloatToolbarClass";
 	private const string ToolbarClass = "ZPControlPanelClass";
 	private const string VideoClass = "VideoRenderWndClass";
+	private const string ChatWindowClass = "ZConfChatPopupContainerWndClass";
+	private const string PeopleWindowClass = "ZPlistPopupContainerWndClass";
 
+	private const int ButtonType = 50000;
+	private const int ListType = 50008;
+	private const int TabType = 50018;
 	private const int NameProperty = 30005;
 	private const int ControlTypeProperty = 30003;
 	private const int EnabledProperty = 30010;
@@ -40,6 +45,13 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 
 	public Task<bool> IsOpenAsync(ZoomArea area, CancellationToken cancellationToken) =>
 		RunAsync(() => WindowsOf(area).Count > 0, cancellationToken);
+
+	public Task ClosePaletteAsync(CancellationToken cancellationToken) => RunAsync(
+		() =>
+		{
+			WindowsOf(ZoomArea.Palette).ForEach(palette => NativeMethods.SendEscape(palette.Handle));
+			return true;
+		}, cancellationToken);
 
 	public Task<StopShareOutcome> ClickStopShareAsync(CancellationToken cancellationToken) =>
 		RunAsync(ClickStopShare, cancellationToken);
@@ -104,14 +116,15 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 
 		var microphone = Label(ZoomTokens.Microphone);
 		var camera = Label(ZoomTokens.Camera);
+		var (chat, people) = ReadPanels(own, ZoomLabels.ParsePanelOpen(Label(ZoomTokens.Chat)), ZoomLabels.ParsePanelOpen(Label(ZoomTokens.People)), watch);
 		return reading with
 		{
 			ToolbarPresent = microphone is not null || camera is not null || Label(ZoomTokens.Leave) is not null,
 			Muted = ZoomLabels.ParseMuted(microphone),
 			VideoOn = ZoomLabels.ParseVideoOn(camera),
 			RecordingLabel = ZoomLabels.ParseRecording(labels),
-			ChatOpen = ZoomLabels.ParsePanelOpen(Label(ZoomTokens.Chat)),
-			PeopleOpen = ZoomLabels.ParsePanelOpen(Label(ZoomTokens.People)),
+			ChatOpen = chat,
+			PeopleOpen = people,
 			OwnTile = ReadOwnTile(own, watch),
 		};
 
@@ -120,6 +133,47 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 
 	private static bool IsMeetingWindow(ZoomWindow window) =>
 		window.Visible && window.ClassName is MeetingClass or FloatingClass or SharingClass;
+
+	/// <summary>
+	/// Zoom drops an unpinned panel button from the toolbar, so the panel itself is the second source:
+	/// its own window when popped out, or an accelerator only the open panel shows.
+	/// </summary>
+	private (bool? Chat, bool? People) ReadPanels(List<ZoomWindow> windows, bool? chat, bool? people, Stopwatch watch)
+	{
+		chat = windows.Exists(window => window is { ClassName: ChatWindowClass, Visible: true }) ? true : chat;
+		people = windows.Exists(window => window is { ClassName: PeopleWindowClass, Visible: true }) ? true : people;
+		if (chat is not null && people is not null
+			|| windows.Find(window => window is { ClassName: MeetingClass, Visible: true, Minimised: false }) is not { } meeting)
+		{
+			return (chat, people);
+		}
+
+		var (chatShown, peopleShown) = (false, false);
+		try
+		{
+			// Lists hold people and messages, which are not needed and can be long.
+			Visit(meeting, element =>
+			{
+				ThrowIfTooSlow(watch);
+				chatShown |= element.CachedControlType == TabType && ZoomLabels.HasToken(element.CachedName, "Ctrl+L");
+				peopleShown |= element.CachedControlType == ButtonType && ZoomLabels.HasToken(element.CachedName, "Alt+I");
+				return chatShown && peopleShown;
+			}, skipChildrenOf: ListType);
+			return (chat ?? chatShown, people ?? peopleShown);
+		}
+		catch (Exception exception) when (IsAutomationError(exception))
+		{
+			return (chat, people);
+		}
+	}
+
+	private static void ThrowIfTooSlow(Stopwatch watch)
+	{
+		if (watch.Elapsed > _readLimit)
+		{
+			throw new TimeoutException();
+		}
+	}
 
 	private OwnTile? ReadOwnTile(List<ZoomWindow> windows, Stopwatch watch)
 	{
@@ -150,11 +204,7 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 		{
 			Visit(window, element =>
 			{
-				if (watch.Elapsed > _readLimit)
-				{
-					throw new TimeoutException();
-				}
-
+				ThrowIfTooSlow(watch);
 				if (element.CachedName is { Length: > 0 } name)
 				{
 					labels.Add(name);
@@ -343,7 +393,7 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 	}
 
 	/// <summary>Walks a window's elements in tree order until the visitor returns true.</summary>
-	private void Visit(ZoomWindow window, Func<IUIAutomationElement, bool> visitor)
+	private void Visit(ZoomWindow window, Func<IUIAutomationElement, bool> visitor, int skipChildrenOf = 0)
 	{
 		_client ??= new Client();
 		var root = _client.Automation.ElementFromHandleBuildCache(window.Handle, _client.Cache);
@@ -363,7 +413,7 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 				return true;
 			}
 
-			if (depth >= MaxDepth)
+			if (depth >= MaxDepth || element.CachedControlType == skipChildrenOf)
 			{
 				return false;
 			}

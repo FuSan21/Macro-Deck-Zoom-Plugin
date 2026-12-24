@@ -65,13 +65,21 @@ internal sealed class FakeZoom : IZoomSurface, IDisposable
 
 	public bool Disposed { get; private set; }
 
+	private string? _lastMovable;
+
 	/// <summary>The tile stays the truth inside the fake, even when the plugin cannot see it.</summary>
 	public OwnTile Tile { get; set; } = InCall.OwnTile!;
 
 	public Task<ZoomReading> ReadAsync(int? followedProcessId, CancellationToken cancellationToken) =>
 		ReadError is not null
 			? Task.FromException<ZoomReading>(ReadError)
-			: Task.FromResult(Reading.ToolbarPresent ? Reading with { OwnTile = ShowsOwnTile ? Tile : null } : Reading);
+			: Task.FromResult(Reading.ToolbarPresent
+				? Reading with
+				{
+					OwnTile = ShowsOwnTile ? Tile : null,
+					RecordingLabel = Pinned.Contains(ZoomTokens.Record) || _lastMovable == "Record row" ? Tile.Recording : null,
+				}
+				: Reading);
 
 	public Task<PressOutcome> PressAsync(ZoomTarget target, CancellationToken cancellationToken)
 	{
@@ -81,6 +89,12 @@ internal sealed class FakeZoom : IZoomSurface, IDisposable
 		}
 
 		Presses.Add(label);
+		if (target.Area == ZoomArea.More)
+		{
+			// Zoom shows the unpinned button that was used last on the toolbar.
+			_lastMovable = label;
+		}
+
 		return Task.FromResult(OnPress?.Invoke(label) ?? React(label));
 	}
 
@@ -96,7 +110,7 @@ internal sealed class FakeZoom : IZoomSurface, IDisposable
 			case ZoomTokens.Chat or "Chat row": Reading = Reading with { ChatOpen = !(Reading.ChatOpen ?? false) }; break;
 			case ZoomTokens.People or "Participants row": Reading = Reading with { PeopleOpen = !(Reading.PeopleOpen ?? false) }; break;
 			case ZoomTokens.Share or "Share row": Flip(ZoomArea.SharePicker); break;
-			case ZoomTokens.React or "React row": Flip(ZoomArea.Palette); break;
+			case ZoomTokens.React or "React row": Open.Add(ZoomArea.Palette); break;
 			case ZoomTokens.Record or "Record row" when !Tile.Recording: Tile = Tile with { Recording = true }; break;
 			case "Record" or "Record row": Flip(ZoomArea.RecordingMenu); break;
 			case "Stop recording": Open.Remove(ZoomArea.RecordingMenu); Tile = Tile with { Recording = false }; break;
@@ -132,6 +146,12 @@ internal sealed class FakeZoom : IZoomSurface, IDisposable
 	public Task<bool> IsOpenAsync(ZoomArea area, CancellationToken cancellationToken) => Task.FromResult(Open.Contains(area));
 
 	public Task<bool> ExistsAsync(ZoomTarget target, CancellationToken cancellationToken) => Task.FromResult(Find(target) is not null);
+
+	public Task ClosePaletteAsync(CancellationToken cancellationToken)
+	{
+		Open.Remove(ZoomArea.Palette);
+		return Task.CompletedTask;
+	}
 
 	public Task<StopShareOutcome> ClickStopShareAsync(CancellationToken cancellationToken)
 	{

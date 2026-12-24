@@ -96,9 +96,19 @@ public sealed partial class PluginTests
 	}
 
 	[Test]
-	public async Task An_effect_without_the_camera_is_explained_and_the_palette_closed()
+	public async Task An_effect_without_the_camera_is_explained_and_opens_nothing()
 	{
 		await JoinAsync();
+
+		AssertFailed(await RunAsync("reaction-effect", "effect", "rocket"), ActionErrorCodes.ProviderRejected);
+		Assert.That(_zoom.Presses, Is.Empty);
+	}
+
+	[Test]
+	public async Task The_palette_is_closed_when_zoom_has_disabled_the_effect()
+	{
+		await JoinAsync();
+		_zoom.Reading = _zoom.Reading with { VideoOn = null };
 
 		AssertFailed(await RunAsync("reaction-effect", "effect", "rocket"), ActionErrorCodes.ProviderRejected);
 		Assert.That(_zoom.Open, Does.Not.Contain(ZoomArea.Palette));
@@ -179,6 +189,7 @@ public sealed partial class PluginTests
 	public async Task Nothing_is_recorded_on_a_guess(string mode)
 	{
 		await JoinAsync();
+		_zoom.Pinned.Remove(ZoomTokens.Record);
 		_zoom.ShowsOwnTile = false;
 
 		AssertFailed(await RunAsync("recording", "mode", mode), ActionErrorCodes.Unavailable);
