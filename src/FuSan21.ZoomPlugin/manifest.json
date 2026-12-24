@@ -28,5 +28,16 @@
       "key": "call",
       "path": "icon-packs/call.macroDeckIconPack"
     }
-  ]
+  ],
+  "permissions": [
+    "host:variables",
+    "host:widgets",
+    "host:widget-types",
+    "events:publish"
+  ],
+  "ai": {
+    "interaction": false,
+    "generatedContent": false,
+    "generatedAssets": true
+  }
 }
