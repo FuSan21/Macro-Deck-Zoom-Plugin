@@ -76,15 +76,17 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 	public Task<ActionResult> LeaveAsync(LeaveChoice choice, CancellationToken cancellationToken) =>
 		RunAsync(async token =>
 		{
-			if (NoCall(await watcher.RefreshAsync(token).ConfigureAwait(false)) is { } problem)
-			{
-				return problem;
-			}
-
-			// The user may already have pressed End, which would close the prompt on a second press.
+			// The user may already have pressed End, which would close the prompt on a second press. Zoom takes the
+			// toolbar away while it asks, so an open prompt counts even when the controls are reported as hidden.
+			var snapshot = await watcher.RefreshAsync(token).ConfigureAwait(false);
 			var surface = watcher.Surface;
-			if (!await surface.IsOpenAsync(ZoomArea.LeavePrompt, token).ConfigureAwait(false))
+			if (snapshot.Call is null || !await surface.IsOpenAsync(ZoomArea.LeavePrompt, token).ConfigureAwait(false))
 			{
+				if (NoCall(snapshot) is { } problem)
+				{
+					return problem;
+				}
+
 				if (PressProblem(await PressAsync(_leaveButton, token).ConfigureAwait(false)) is { } failure)
 				{
 					return failure;
@@ -218,7 +220,12 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 		using var limit = new CancellationTokenSource(_promptLimit, time);
 		try
 		{
-			await watcher.Surface.CloseAsync(area, limit.Token).ConfigureAwait(false);
+			// Menus appear with a delay, so one opened by the last press can still be on its way.
+			for (var i = 0; i < 4; i++)
+			{
+				await watcher.Surface.CloseAsync(area, limit.Token).ConfigureAwait(false);
+				await Task.Delay(_step, time, limit.Token).ConfigureAwait(false);
+			}
 		}
 		catch (Exception exception) when (exception is ZoomAutomationException or OperationCanceledException)
 		{

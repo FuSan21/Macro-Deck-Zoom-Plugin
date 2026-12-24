@@ -62,7 +62,8 @@ public static class ZoomStateReader
 		}
 
 		previous = previous with { UnreadableSince = null };
-		if (sameMeeting && reading.ToolbarPresent && reading.Window != MeetingWindow.None)
+		// While the user shares, all meeting windows can be hidden. Labels alone are not enough: they can outlive a meeting.
+		if (sameMeeting && reading.ToolbarPresent && (reading.Window != MeetingWindow.None || reading.SharingExtrasVisible))
 		{
 			return (InCall(previous, reading, call) with { UnrecognisedSince = UnrecognisedSince(previous, reading, now) }, transitions);
 		}
@@ -81,12 +82,6 @@ public static class ZoomStateReader
 					MarkerMayBeLost = MarkerMayBeLost(previous),
 				}
 				: previous with { Stale = true, HiddenSince = hiddenSince, GoneSince = null }, transitions);
-		}
-
-		if (sameMeeting && reading.ToolbarPresent && previous.Sharing == true)
-		{
-			// All of Zoom's windows can be hidden while the user shares.
-			return (previous with { Stale = true, HiddenSince = null, GoneSince = null }, transitions);
 		}
 
 		var goneSince = previous.GoneSince ?? now;

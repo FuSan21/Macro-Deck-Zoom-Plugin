@@ -38,7 +38,13 @@ public sealed partial class PluginTests
 		Assert.That(tree, Does.Not.Contain("Widget.Idle"));
 		Assert.That(tree, Does.Contain("Widget.CameraOff"));
 
+		var changes = 0;
+		session.Changed += (_, _) => changes++;
 		await session.DisposeAsync();
+		_zoom.Reading = _zoom.Reading with { VideoOn = true };
+		await _watcher.RefreshAsync(CancellationToken.None);
+		await Task.Delay(100);
+		Assert.That(changes, Is.Zero);
 	}
 
 	[Test]

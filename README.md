@@ -60,7 +60,8 @@ while you were already in the meeting.
 
 - **Stopping a screen share moves your mouse.** Zoom accepts only a real click there. The plugin checks that Zoom's
   Stop share button is under the pointer, clicks once and puts the pointer back. It does not click while you hold a
-  mouse button or a modifier key, or while another window covers the button.
+  mouse button or a modifier key, or while another window covers the button. While Zoom's floating meeting controls are
+  hidden, it cannot stop the share and says so.
 - Zoom's reactions panel, and its More menu the first time, open for a moment when an action needs them.
 - Zoom shows one feedback at a time, and feedback replaces a raised hand. Be right back also mutes your microphone and
   turns off your camera; turning it off does not turn them on again.

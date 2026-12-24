@@ -209,6 +209,7 @@ public sealed class ZoomWatcher : IAsyncDisposable
 				announced = snapshot;
 
 				// One of them failing must not keep the others from being told.
+				string? failed = null;
 				await TryAsync(() =>
 				{
 					Changed?.Invoke();
@@ -219,26 +220,31 @@ public sealed class ZoomWatcher : IAsyncDisposable
 				{
 					await TryAsync(() => session.Context.Widgets.InvalidateIconAsync(action, stopping)).ConfigureAwait(false);
 				}
+
+				if (failed is null)
+				{
+					failures.RecordSuccess();
+				}
+				else if (failures.RecordFailure(failed).Kind != FailureEpisodeSignalKind.Quiet)
+				{
+					_logger.Warning("A change in Zoom could not be announced: {Error}", failed);
+				}
+
+				async Task TryAsync(Func<Task> notify)
+				{
+					try
+					{
+						await notify().ConfigureAwait(false);
+					}
+					catch (Exception exception) when (!stopping.IsCancellationRequested)
+					{
+						failed = exception.Message;
+					}
+				}
 			}
 		}
 		catch (OperationCanceledException) when (stopping.IsCancellationRequested)
 		{
-		}
-
-		async Task TryAsync(Func<Task> notify)
-		{
-			try
-			{
-				await notify().ConfigureAwait(false);
-				failures.RecordSuccess();
-			}
-			catch (Exception exception) when (exception is not OperationCanceledException)
-			{
-				if (failures.RecordFailure(exception.Message).Kind != FailureEpisodeSignalKind.Quiet)
-				{
-					_logger.Warning(exception, "A change in Zoom could not be announced.");
-				}
-			}
 		}
 	}
 

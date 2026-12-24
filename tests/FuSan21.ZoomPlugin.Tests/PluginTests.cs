@@ -224,6 +224,31 @@ public sealed partial class PluginTests
 	}
 
 	[Test]
+	public async Task A_prompt_left_open_for_long_can_still_be_answered()
+	{
+		await JoinAsync();
+		_zoom.Open.Add(ZoomArea.LeavePrompt);
+		_zoom.Reading = _zoom.Reading with { ToolbarPresent = false, LeavePromptOpen = true };
+		await _watcher.RefreshAsync(CancellationToken.None);
+		_time.Advance(60);
+		await _watcher.RefreshAsync(CancellationToken.None);
+		Assert.That(_watcher.Snapshot.Status, Is.EqualTo(ZoomStatus.ControlsHidden));
+
+		Assert.That(StatusOf(await RunAsync("leave-call", "how", "leave")), Is.EqualTo("succeeded"));
+	}
+
+	[Test]
+	public async Task What_was_seen_before_a_restart_without_a_call_is_forgotten()
+	{
+		_zoom.Reading = FakeZoom.InCall;
+		await _harness.InitializeIntegrationsAsync();
+		await _watcher.RefreshAsync(CancellationToken.None);
+
+		Assert.That(_watcher.Snapshot.Call!.StartedAt, Is.Null);
+		Assert.That(_harness.Context.Events.Published, Is.Empty);
+	}
+
+	[Test]
 	public async Task A_prompt_that_closes_while_it_is_read_does_not_spoil_a_successful_leave()
 	{
 		await JoinAsync();

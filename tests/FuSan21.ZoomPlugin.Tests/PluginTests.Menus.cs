@@ -167,6 +167,18 @@ public sealed partial class PluginTests
 		Assert.That(_zoom.PressLog, Is.EqualTo("More meeting controls > Share row"));
 	}
 
+	[Test]
+	public async Task More_is_closed_again_when_the_button_is_not_in_it()
+	{
+		await JoinAsync();
+		_zoom.Pinned.Clear();
+		_zoom.Open.Clear();
+		_zoom.OnLook = _ => Task.FromException(new ZoomAutomationException("unreadable"));
+
+		AssertFailed(await RunAsync("screen-share", "mode", "toggle"), ActionErrorCodes.Unavailable);
+		Assert.That(_zoom.Open, Is.Empty);
+	}
+
 	[TestCase(true, "Record > Stop recording")]
 	[TestCase(false, "Record row > Stop recording")]
 	public async Task Stopping_a_recording_uses_zooms_menu(bool pinned, string presses)

@@ -307,12 +307,31 @@ public sealed class ZoomStateReaderTests
 	public void A_share_with_all_windows_hidden_is_still_a_call()
 	{
 		See(_idle);
-		See(_inCall with { SharingToolbarVisible = true });
-		See(_inCall with { Window = MeetingWindow.None, OwnTile = null });
-		See(_inCall with { Window = MeetingWindow.None, OwnTile = null }, 10);
+		See(_inCall with { SharingToolbarVisible = true, SharingExtrasVisible = true });
+		var hidden = _inCall with { OwnTile = null, SharingExtrasVisible = true };
+		See(hidden);
+		See(hidden with { Window = MeetingWindow.None });
+		See(hidden with { Window = MeetingWindow.None, Muted = false }, 10);
 
-		Assert.That(_transitions, Has.Count.EqualTo(1));
-		Assert.That(_snapshot.Status, Is.EqualTo(ZoomStatus.InCall));
+		Assert.Multiple(() =>
+		{
+			Assert.That(_transitions, Has.Count.EqualTo(1));
+			Assert.That(_snapshot.Status, Is.EqualTo(ZoomStatus.InCall));
+			Assert.That(_snapshot.Muted, Is.False);
+			Assert.That(_snapshot.Stale, Is.False);
+		});
+	}
+
+	[Test]
+	public void Labels_that_outlive_the_meeting_do_not_keep_the_call()
+	{
+		See(_idle);
+		See(_inCall with { SharingToolbarVisible = true, SharingExtrasVisible = true });
+		See(_inCall with { Window = MeetingWindow.None });
+		See(_inCall with { Window = MeetingWindow.None }, 2);
+
+		Assert.That(_snapshot.Status, Is.EqualTo(ZoomStatus.Idle));
+		Assert.That(_transitions, Has.Count.EqualTo(2));
 	}
 
 	[Test]
