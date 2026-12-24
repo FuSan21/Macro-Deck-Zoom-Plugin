@@ -8,6 +8,16 @@ public sealed record ZoomSwitch(Func<ZoomSnapshot, bool?> Read, string OnState, 
 	public string StateOf(bool on) => on ? OnState : OffState;
 }
 
+public enum LeaveChoice
+{
+	/// <summary>Leave, and let the user pick a new host if Zoom asks for one.</summary>
+	Leave,
+
+	/// <summary>Leave, and accept the new host Zoom suggests.</summary>
+	LeaveAndAssignHost,
+	EndForAll,
+}
+
 /// <summary>Carries out the actions. Reads only through the watcher and presses one thing at a time.</summary>
 public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider time) : IDisposable
 {
@@ -24,6 +34,7 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 	private static readonly ZoomTarget _leaveButton = new(ZoomArea.Toolbar, LabelMatch.Token, ZoomTokens.Leave);
 	private static readonly ZoomTarget _leaveMeeting = new(ZoomArea.LeavePrompt, LabelMatch.Exact, "Leave meeting");
 	private static readonly ZoomTarget _endForAll = new(ZoomArea.LeavePrompt, LabelMatch.Exact, "End meeting for all");
+	private static readonly ZoomTarget _assignAndLeave = new(ZoomArea.LeavePrompt, LabelMatch.Exact, "Assign and leave");
 
 	private readonly SemaphoreSlim _turn = new(1, 1);
 	private DateTimeOffset _lastPress = DateTimeOffset.MinValue;
@@ -62,7 +73,7 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 				: ActionResult.Failed(ActionErrorCodes.Timeout, Strings.Errors.NotConfirmed());
 		}, cancellationToken);
 
-	public Task<ActionResult> LeaveAsync(bool endForAll, CancellationToken cancellationToken) =>
+	public Task<ActionResult> LeaveAsync(LeaveChoice choice, CancellationToken cancellationToken) =>
 		RunAsync(async token =>
 		{
 			if (NoCall(await watcher.RefreshAsync(token).ConfigureAwait(false)) is { } problem)
@@ -80,23 +91,43 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 				}
 			}
 
-			var answer = endForAll ? _endForAll : _leaveMeeting;
-			if (!await WaitAsync(() => surface.ExistsAsync(answer, token), _promptLimit, token).ConfigureAwait(false))
+			var answer = choice == LeaveChoice.EndForAll ? _endForAll : _leaveMeeting;
+			if (!await WaitAsync(async () => await surface.ExistsAsync(answer, token).ConfigureAwait(false)
+				|| await surface.ExistsAsync(_assignAndLeave, token).ConfigureAwait(false), _promptLimit, token).ConfigureAwait(false))
 			{
 				// The prompt stays open, so the user can still choose.
-				return endForAll && await surface.ExistsAsync(_leaveMeeting, token).ConfigureAwait(false)
+				return choice == LeaveChoice.EndForAll && await surface.ExistsAsync(_leaveMeeting, token).ConfigureAwait(false)
 					? ActionResult.Failed(ActionErrorCodes.PermissionDenied, Strings.Errors.NotHost())
 					: ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.PromptNotRecognised());
 			}
 
-			if (PressProblem(await PressAsync(answer, token).ConfigureAwait(false)) is { } refused)
+			if (await surface.ExistsAsync(answer, token).ConfigureAwait(false)
+				&& PressProblem(await PressAsync(answer, token).ConfigureAwait(false)) is { } refused)
 			{
 				return refused;
 			}
 
-			return await WaitAsync(() => SeesAsync(next => next.Call is null, token), _leaveLimit, token).ConfigureAwait(false)
-				? ActionResult.Success()
-				: ActionResult.Failed(ActionErrorCodes.Timeout, Strings.Errors.NotConfirmed());
+			// A host who leaves others behind is asked for a new host first.
+			var asked = false;
+			var left = await WaitAsync(async () =>
+				(asked = await surface.ExistsAsync(_assignAndLeave, token).ConfigureAwait(false))
+				|| await SeesAsync(next => next.Call is null, token).ConfigureAwait(false), _leaveLimit, token).ConfigureAwait(false);
+			if (asked && choice != LeaveChoice.LeaveAndAssignHost)
+			{
+				return ActionResult.Accepted(Strings.Status.ChooseNewHost());
+			}
+
+			if (asked)
+			{
+				if (PressProblem(await PressAsync(_assignAndLeave, token).ConfigureAwait(false)) is { } notAssigned)
+				{
+					return notAssigned;
+				}
+
+				left = await WaitAsync(() => SeesAsync(next => next.Call is null, token), _leaveLimit, token).ConfigureAwait(false);
+			}
+
+			return left ? ActionResult.Success() : ActionResult.Failed(ActionErrorCodes.Timeout, Strings.Errors.NotConfirmed());
 		}, cancellationToken);
 
 	public void Dispose() => _turn.Dispose();
@@ -138,6 +169,12 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 
 		return outcome;
 	}
+
+	/// <summary>The result when Zoom did not do what was asked: it may be showing the reason or a question.</summary>
+	private async Task<ActionResult> NotDoneAsync(ActionResult otherwise, CancellationToken cancellationToken) =>
+		await watcher.Surface.IsOpenAsync(ZoomArea.Message, cancellationToken).ConfigureAwait(false)
+			? ActionResult.Failed(ActionErrorCodes.ProviderRejected, Strings.Errors.ZoomShowsMessage())
+			: otherwise;
 
 	private async Task<bool> SeesAsync(Func<ZoomSnapshot, bool> expected, CancellationToken cancellationToken)
 	{

@@ -185,6 +185,39 @@ public sealed partial class PluginTests
 	}
 
 	[Test]
+	public async Task A_leaving_host_chooses_the_new_host_in_zoom()
+	{
+		await JoinAsync();
+		_zoom.HostMustBeReplaced = true;
+
+		Assert.That((await RunAsync("leave-call", "how", "leave")).Succeeded, Is.True);
+		Assert.That(_zoom.PressLog, Is.EqualTo($"{ZoomTokens.Leave} > Leave meeting"));
+		Assert.That(_zoom.Open, Does.Contain(ZoomArea.LeavePrompt));
+	}
+
+	[TestCase(true, "Alt+Q > Leave meeting > Assign and leave")]
+	[TestCase(false, "Alt+Q > Leave meeting")]
+	public async Task A_leaving_host_can_accept_zooms_choice(bool othersStay, string presses)
+	{
+		await JoinAsync();
+		_zoom.HostMustBeReplaced = othersStay;
+
+		Assert.That((await RunAsync("leave-call", "how", "leave-and-assign-host")).Succeeded, Is.True);
+		Assert.That(_zoom.PressLog, Is.EqualTo(presses));
+		Assert.That(_watcher.Snapshot.Call, Is.Null);
+	}
+
+	[Test]
+	public async Task A_refused_recording_points_to_zooms_message()
+	{
+		await JoinAsync();
+		_zoom.Open.Add(ZoomArea.Message);
+		_zoom.OnPress = _ => PressOutcome.Pressed;
+
+		AssertFailed(await RunAsync("recording", "mode", "start"), ActionErrorCodes.ProviderRejected);
+	}
+
+	[Test]
 	public async Task A_prompt_that_is_already_open_is_answered_directly()
 	{
 		await JoinAsync();

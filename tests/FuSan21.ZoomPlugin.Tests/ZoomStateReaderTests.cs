@@ -192,6 +192,18 @@ public sealed class ZoomStateReaderTests
 	}
 
 	[Test]
+	public void The_leave_prompt_does_not_count_as_hidden_controls()
+	{
+		See(_idle);
+		See(_inCall);
+		See(_unreadable with { LeavePromptOpen = true });
+		See(_unreadable with { LeavePromptOpen = true }, 30);
+
+		Assert.That(_snapshot.Status, Is.EqualTo(ZoomStatus.InCall));
+		Assert.That(_transitions, Has.Count.EqualTo(1));
+	}
+
+	[Test]
 	public void A_call_that_ends_while_minimised_is_reported_at_once()
 	{
 		See(_idle);

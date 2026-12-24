@@ -66,6 +66,11 @@ public static class ZoomStateReader
 			return (InCall(previous, reading, call) with { UnrecognisedSince = UnrecognisedSince(previous, reading, now) }, transitions);
 		}
 
+		if (sameMeeting && reading.LeavePromptOpen)
+		{
+			return (previous with { Stale = true, HiddenSince = null, GoneSince = null }, transitions);
+		}
+
 		if (sameMeeting && reading.Window != MeetingWindow.None)
 		{
 			var hiddenSince = previous.HiddenSince ?? now;

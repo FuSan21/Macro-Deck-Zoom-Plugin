@@ -25,7 +25,7 @@ There is nothing to set up: no account, no API key, no Zoom app. Install the plu
 | Send reaction | Clap, Thumbs up, Heart, Joy, Open mouth, Tada |
 | Send animated reaction | Balloon, Rocket, Thumbs up, Joy, Tada, Heart. Your camera must be on |
 | Feedback | Yes, No, Slow down, Speed up, Away, Be right back, each with Toggle, Turn on, Turn off |
-| Leave meeting | Leave, or End for everyone (host only) |
+| Leave meeting | Leave, Leave and let Zoom pick the host, or End for everyone (host only) |
 
 Every action can drive a button's state and icon. Options that set a state are safe to press twice.
 
@@ -59,6 +59,8 @@ while you were already in the meeting.
   turns off your camera; turning it off does not turn them on again.
 - If Windows minimizes the meeting window, Zoom hides its controls and the status is `controls_hidden`. Zoom's own
   minimize button is fine, because its small floating window keeps them.
+- If you leave as the host while others stay, Zoom asks who the new host is. *Leave* lets you choose there; *Leave and let
+  Zoom pick the host* accepts the person Zoom has selected.
 - If a recording is paused and Zoom no longer shows its Record button, the recording state is unavailable.
 
 ## Privacy

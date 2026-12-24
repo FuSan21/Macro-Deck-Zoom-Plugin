@@ -56,6 +56,9 @@ internal sealed class FakeZoom : IZoomSurface, IDisposable
 	/// <summary>Accelerators of the buttons the user has on the toolbar. The others are under More.</summary>
 	public HashSet<string> Pinned { get; } = [.. _movable.Keys];
 
+	/// <summary>Others stay in the meeting, so a leaving host has to name a new one.</summary>
+	public bool HostMustBeReplaced { get; set; }
+
 	public bool ShowsOwnTile { get; set; } = true;
 
 	public StopShareOutcome StopShare { get; set; } = StopShareOutcome.Clicked;
@@ -105,7 +108,8 @@ internal sealed class FakeZoom : IZoomSurface, IDisposable
 			case ZoomTokens.Microphone: Reading = Reading with { Muted = !Reading.Muted }; break;
 			case ZoomTokens.Camera: Reading = Reading with { VideoOn = !Reading.VideoOn }; break;
 			case ZoomTokens.Leave: Flip(ZoomArea.LeavePrompt); break;
-			case "Leave meeting" or "End meeting for all": Open.Clear(); Reading = CallOver; break;
+			case "Leave meeting" when HostMustBeReplaced: Prompt.Clear(); Prompt.Add("Assign and leave"); break;
+			case "Leave meeting" or "End meeting for all" or "Assign and leave": Open.Clear(); Reading = CallOver; break;
 			case "More meeting controls": Flip(ZoomArea.More); break;
 			case ZoomTokens.Chat or "Chat row": Reading = Reading with { ChatOpen = !(Reading.ChatOpen ?? false) }; break;
 			case ZoomTokens.People or "Participants row": Reading = Reading with { PeopleOpen = !(Reading.PeopleOpen ?? false) }; break;

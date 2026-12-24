@@ -50,7 +50,7 @@
     <value>Leave meeting</value>
   </data>
   <data name="Actions.LeaveCall.Description" xml:space="preserve">
-    <value>Leaves the Zoom meeting, or ends it for everyone if you are the host.</value>
+    <value>Leaves the Zoom meeting, or ends it for everyone if you are the host. If you are the host and others stay, Zoom asks who the new host is.</value>
   </data>
   <data name="Actions.LeaveCall.How" xml:space="preserve">
     <value>How</value>
@@ -342,5 +342,14 @@
   </data>
   <data name="Widget.CameraOff" xml:space="preserve">
     <value>Camera off</value>
+  </data>
+  <data name="Actions.LeaveCall.LeaveAndAssignHost" xml:space="preserve">
+    <value>Leave and let Zoom pick the host</value>
+  </data>
+  <data name="Status.ChooseNewHost" xml:space="preserve">
+    <value>Choose the new host in Zoom to finish leaving.</value>
+  </data>
+  <data name="Errors.ZoomShowsMessage" xml:space="preserve">
+    <value>Zoom shows a message about this. You may need the host's permission. Continue in Zoom.</value>
   </data>
 </root>

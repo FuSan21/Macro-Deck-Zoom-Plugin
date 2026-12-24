@@ -50,6 +50,9 @@ public sealed record ZoomReading
 	/// <summary>A label carrying the microphone, camera or leave accelerator was found.</summary>
 	public bool ToolbarPresent { get; init; }
 
+	/// <summary>Zoom takes the toolbar away while it asks how to leave.</summary>
+	public bool LeavePromptOpen { get; init; }
+
 	public bool? Muted { get; init; }
 
 	public bool? VideoOn { get; init; }

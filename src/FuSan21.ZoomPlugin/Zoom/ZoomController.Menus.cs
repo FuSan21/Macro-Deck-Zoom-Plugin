@@ -84,7 +84,7 @@ public sealed partial class ZoomController
 				: await StopRecordingAsync(stop).ConfigureAwait(false);
 			return failure ?? (await WaitAsync(() => SeesAsync(next => control.Read(next) == target, stop), _confirmLimit, stop).ConfigureAwait(false)
 				? ActionResult.Success(control.StateOf(target))
-				: ActionResult.Failed(ActionErrorCodes.Timeout, Strings.Errors.NotConfirmed()));
+				: await NotDoneAsync(ActionResult.Failed(ActionErrorCodes.Timeout, Strings.Errors.NotConfirmed()), stop).ConfigureAwait(false));
 		}, cancellationToken);
 
 	/// <param name="wanted">False to stop, or null to toggle. Zoom's own window asks what to share.</param>
@@ -120,7 +120,8 @@ public sealed partial class ZoomController
 
 			return await WaitAsync(() => surface.IsOpenAsync(ZoomArea.SharePicker, stop), _confirmLimit, stop).ConfigureAwait(false)
 				? ActionResult.Accepted(Strings.Status.ChooseShare())
-				: ActionResult.Failed(ActionErrorCodes.ProviderRejected, Strings.Errors.PickerNotShown());
+				: await NotDoneAsync(
+					ActionResult.Failed(ActionErrorCodes.ProviderRejected, Strings.Errors.PickerNotShown()), stop).ConfigureAwait(false);
 		}, cancellationToken);
 
 	public Task<ActionResult> PaletteSwitchAsync(ZoomSwitch control, PaletteSwitch choice, bool? wanted, CancellationToken cancellationToken) =>

@@ -9,6 +9,9 @@ public enum ZoomArea
 	RecordingMenu,
 	LeavePrompt,
 	SharePicker,
+
+	/// <summary>A question or notice, for example that the host has to allow something.</summary>
+	Message,
 }
 
 public enum LabelMatch

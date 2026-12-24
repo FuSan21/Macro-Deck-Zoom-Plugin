@@ -9,6 +9,7 @@ internal sealed class LeaveCallAction(ZoomWatcher watcher, ZoomController contro
 {
 	private const string HowParameter = "how";
 	private const string Leave = "leave";
+	private const string LeaveAndAssignHost = "leave-and-assign-host";
 	private const string EndForAll = "end-for-all";
 
 	private static readonly IReadOnlyList<ActionStateDefinition> _states =
@@ -34,6 +35,7 @@ internal sealed class LeaveCallAction(ZoomWatcher watcher, ZoomController contro
 		ActionParameter.Choice(HowParameter,
 		[
 			new ActionParameterOption { Value = Leave, Label = Strings.Actions.LeaveCall.Leave() },
+			new ActionParameterOption { Value = LeaveAndAssignHost, Label = Strings.Actions.LeaveCall.LeaveAndAssignHost() },
 			new ActionParameterOption { Value = EndForAll, Label = Strings.Actions.LeaveCall.EndForAll() },
 		], label: Strings.Actions.LeaveCall.How(), defaultValue: Leave),
 	];
@@ -58,8 +60,9 @@ internal sealed class LeaveCallAction(ZoomWatcher watcher, ZoomController contro
 		public Task<ActionResult> ExecuteAsync(ActionExecutionContext context) =>
 			context.Parameters.GetValueOrDefault(HowParameter)?.ToString() switch
 			{
-				null or "" or Leave => controller.LeaveAsync(endForAll: false, context.CancellationToken),
-				EndForAll => controller.LeaveAsync(endForAll: true, context.CancellationToken),
+				null or "" or Leave => controller.LeaveAsync(LeaveChoice.Leave, context.CancellationToken),
+				LeaveAndAssignHost => controller.LeaveAsync(LeaveChoice.LeaveAndAssignHost, context.CancellationToken),
+				EndForAll => controller.LeaveAsync(LeaveChoice.EndForAll, context.CancellationToken),
 				_ => Task.FromResult(ActionResult.Failed(ActionErrorCodes.InvalidParameter, Strings.Errors.InvalidChoice())),
 			};
 	}

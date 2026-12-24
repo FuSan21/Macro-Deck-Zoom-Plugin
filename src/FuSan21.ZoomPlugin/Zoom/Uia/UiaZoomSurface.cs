@@ -12,6 +12,7 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 	private const string SharingClass = "ZPFloatToolbarClass";
 	private const string ToolbarClass = "ZPControlPanelClass";
 	private const string VideoClass = "VideoRenderWndClass";
+	private const string LeavePromptClass = "zLeaveWndClass";
 	private const string MarkerClass = "ZPReactionAwarenessWndClass";
 	private const string AnnotationClass = "ZoomAnnoWindowWndClass";
 	private const string ChatWindowClass = "ZConfChatPopupContainerWndClass";
@@ -104,6 +105,7 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 			Window = meetings.Exists(window => window.ProcessId == processId && !window.Minimised)
 				? MeetingWindow.Visible
 				: MeetingWindow.Minimised,
+			LeavePromptOpen = own.Exists(window => window is { ClassName: LeavePromptClass, Visible: true }),
 			SharingToolbarVisible = own.Exists(window => window is { ClassName: SharingClass, Visible: true }),
 		};
 
@@ -269,7 +271,8 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 			ZoomArea.More => ("ZGridMultiLevelPopupWndClass", false),
 			ZoomArea.Palette => ("ZPReactionWndClass", true),
 			ZoomArea.RecordingMenu => ("RecordInProgressMenu", true),
-			ZoomArea.LeavePrompt => ("zLeaveWndClass", true),
+			ZoomArea.LeavePrompt => (LeavePromptClass, true),
+			ZoomArea.Message => ("zChangeNameWndClass", true),
 			ZoomArea.SharePicker => ("ZPShareEntranceClass", true),
 			_ => throw new ArgumentOutOfRangeException(nameof(area), area, null),
 		};
