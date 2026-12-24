@@ -16,19 +16,127 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="Actions.LogMessage.Name" xml:space="preserve">
-    <value>Write log message</value>
+  <data name="Actions.Mode.Label" xml:space="preserve">
+    <value>Mode</value>
   </data>
-  <data name="Actions.LogMessage.Description" xml:space="preserve">
-    <value>Writes a message to the Macro Deck log.</value>
+  <data name="Actions.Mode.Toggle" xml:space="preserve">
+    <value>Toggle</value>
   </data>
-  <data name="Actions.LogMessage.Message.Label" xml:space="preserve">
-    <value>Message</value>
+  <data name="Actions.Microphone.Name" xml:space="preserve">
+    <value>Microphone</value>
   </data>
-  <data name="Actions.LogMessage.Message.Description" xml:space="preserve">
-    <value>The text to write to the log.</value>
+  <data name="Actions.Microphone.Description" xml:space="preserve">
+    <value>Mutes or unmutes your microphone in the Zoom meeting.</value>
   </data>
-  <data name="Actions.LogMessage.Message.Placeholder" xml:space="preserve">
-    <value>Hello from my plugin</value>
+  <data name="Actions.Microphone.Mute" xml:space="preserve">
+    <value>Mute</value>
+  </data>
+  <data name="Actions.Microphone.Unmute" xml:space="preserve">
+    <value>Unmute</value>
+  </data>
+  <data name="Actions.Camera.Name" xml:space="preserve">
+    <value>Camera</value>
+  </data>
+  <data name="Actions.Camera.Description" xml:space="preserve">
+    <value>Turns your camera on or off in the Zoom meeting.</value>
+  </data>
+  <data name="Actions.Camera.On" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="Actions.Camera.Off" xml:space="preserve">
+    <value>Turn off</value>
+  </data>
+  <data name="Actions.LeaveCall.Name" xml:space="preserve">
+    <value>Leave meeting</value>
+  </data>
+  <data name="Actions.LeaveCall.Description" xml:space="preserve">
+    <value>Leaves the Zoom meeting, or ends it for everyone if you are the host.</value>
+  </data>
+  <data name="Actions.LeaveCall.How" xml:space="preserve">
+    <value>How</value>
+  </data>
+  <data name="Actions.LeaveCall.Leave" xml:space="preserve">
+    <value>Leave</value>
+  </data>
+  <data name="Actions.LeaveCall.EndForAll" xml:space="preserve">
+    <value>End for everyone (host only)</value>
+  </data>
+  <data name="States.Available" xml:space="preserve">
+    <value>Available</value>
+  </data>
+  <data name="Variables.Status" xml:space="preserve">
+    <value>Zoom status</value>
+  </data>
+  <data name="Variables.InMeeting" xml:space="preserve">
+    <value>In a meeting</value>
+  </data>
+  <data name="Variables.IsMuted" xml:space="preserve">
+    <value>Microphone muted</value>
+  </data>
+  <data name="Variables.IsVideoOn" xml:space="preserve">
+    <value>Camera on</value>
+  </data>
+  <data name="Variables.IsHandRaised" xml:space="preserve">
+    <value>Hand raised</value>
+  </data>
+  <data name="Variables.IsSharing" xml:space="preserve">
+    <value>Sharing the screen</value>
+  </data>
+  <data name="Variables.IsRecordingOn" xml:space="preserve">
+    <value>Recording</value>
+  </data>
+  <data name="Variables.CallDuration" xml:space="preserve">
+    <value>Meeting duration</value>
+  </data>
+  <data name="Events.CallStarted.Name" xml:space="preserve">
+    <value>Meeting started</value>
+  </data>
+  <data name="Events.CallStarted.Description" xml:space="preserve">
+    <value>You joined a Zoom meeting.</value>
+  </data>
+  <data name="Events.CallEnded.Name" xml:space="preserve">
+    <value>Meeting ended</value>
+  </data>
+  <data name="Events.CallEnded.Description" xml:space="preserve">
+    <value>You left a Zoom meeting, or it ended.</value>
+  </data>
+  <data name="Events.CallEnded.Duration" xml:space="preserve">
+    <value>Duration in seconds</value>
+  </data>
+  <data name="Errors.NotRunning" xml:space="preserve">
+    <value>Zoom is not running.</value>
+  </data>
+  <data name="Errors.NotInMeeting" xml:space="preserve">
+    <value>You are not in a Zoom meeting.</value>
+  </data>
+  <data name="Errors.ControlsHidden" xml:space="preserve">
+    <value>Zoom's meeting controls are hidden. Restore the meeting window and try again.</value>
+  </data>
+  <data name="Errors.StateUnknown" xml:space="preserve">
+    <value>Zoom does not show the current state, so nothing was pressed. The plugin needs Zoom in English and a connected device.</value>
+  </data>
+  <data name="Errors.ButtonNotFound" xml:space="preserve">
+    <value>Zoom does not offer this button right now.</value>
+  </data>
+  <data name="Errors.ButtonDisabled" xml:space="preserve">
+    <value>Zoom has disabled this button right now.</value>
+  </data>
+  <data name="Errors.PressRefused" xml:space="preserve">
+    <value>Zoom did not accept the press.</value>
+  </data>
+  <data name="Errors.NotConfirmed" xml:space="preserve">
+    <value>Zoom did not confirm the change in time.</value>
+  </data>
+  <data name="Errors.CannotRead" xml:space="preserve">
+    <value>Zoom could not be read. Try again.</value>
+  </data>
+  <data name="Errors.NotHost" xml:space="preserve">
+    <value>Only the host can end the meeting for everyone. Zoom's prompt is still open.</value>
+  </data>
+  <data name="Errors.PromptNotRecognised" xml:space="preserve">
+    <value>Zoom's leave prompt was not recognised. Answer it in Zoom.</value>
+  </data>
+  <data name="Errors.InvalidChoice" xml:space="preserve">
+    <value>The selected option is not valid.</value>
   </data>
 </root>

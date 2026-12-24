@@ -1,37 +1,39 @@
+using FuSan21.ZoomPlugin.Actions;
+using FuSan21.ZoomPlugin.Zoom;
 using MacroDeck.Sdk;
 using MacroDeck.Sdk.Actions;
-using Serilog;
+using MacroDeck.Sdk.Events;
+using MacroDeck.Sdk.Variables;
 
 namespace FuSan21.ZoomPlugin;
 
-/// <summary>
-/// The plugin's one integration. It declares a single example action: add more to <see cref="Actions"/>,
-/// and opt into a capability by implementing its interface here (<c>IVariableProvider</c>,
-/// <c>IEventProvider</c>, <c>IConfigFlowProvider</c>, and so on).
-/// </summary>
-public sealed class PluginIntegration : IPluginIntegration
+/// <summary>Connects the Zoom watcher to Macro Deck.</summary>
+public sealed class PluginIntegration : IPluginIntegration, IVariableProvider, IEventProvider
 {
-	private readonly ILogger _logger;
+	private readonly ZoomWatcher _watcher;
 
-	// Built by DI, so anything the container knows can be taken here: IHttpClientFactory, IOptions<T>,
-	// PluginMetadata, IPluginCatalogNotifier.
-	public PluginIntegration(ILogger logger)
+	public PluginIntegration(ZoomWatcher watcher, ZoomController controller)
 	{
-		_logger = logger.ForContext<PluginIntegration>();
-		Actions = [new LogMessageAction(logger)];
+		_watcher = watcher;
+		Actions =
+		[
+			SwitchAction.Microphone(watcher, controller),
+			SwitchAction.Camera(watcher, controller),
+			new LeaveCallAction(watcher, controller),
+		];
 	}
 
 	public IReadOnlyList<IActionDefinition> Actions { get; }
 
-	/// <summary>
-	/// Runs once the session is established, and again after a non-resume reconnect or a configuration
-	/// change, so it has to be safe to run repeatedly against an already-initialized process.
-	/// </summary>
-	public Task InitializeAsync(IIntegrationContext context)
-	{
-		_logger.Information("Initialized.");
-		return Task.CompletedTask;
-	}
+	public IReadOnlyList<VariableDefinition> Variables => ZoomVariables.Definitions;
 
-	public Task ShutdownAsync() => Task.CompletedTask;
+	public IReadOnlyList<EventDefinition> EventDefinitions => ZoomEvents.Definitions;
+
+	/// <summary>Can run again in the same process after a reconnect; the watcher replaces its session.</summary>
+	public Task InitializeAsync(IIntegrationContext context) => _watcher.StartAsync(context);
+
+	public Task ShutdownAsync() => _watcher.StopAsync();
+
+	public ValueTask<VariableReading> ReadAsync(string localId, CancellationToken cancellationToken = default) =>
+		ValueTask.FromResult(ZoomVariables.Read(localId, _watcher.Snapshot, _watcher.CallDuration));
 }

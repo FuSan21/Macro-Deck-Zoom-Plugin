@@ -1,0 +1,168 @@
+using MacroDeck.Sdk.Actions;
+
+namespace FuSan21.ZoomPlugin.Zoom;
+
+/// <summary>A two-state control: how to read it, how to press it and what its states are called.</summary>
+public sealed record ZoomSwitch(
+	ZoomTarget Button, Func<ZoomSnapshot, bool?> Read, string OnState, string OffState);
+
+/// <summary>Carries out the actions. Reads only through the watcher and presses one thing at a time.</summary>
+public sealed class ZoomController(ZoomWatcher watcher, TimeProvider time) : IDisposable
+{
+	/// <summary>Limit for a whole action, including the wait for the one before it.</summary>
+	private static readonly TimeSpan _actionLimit = TimeSpan.FromSeconds(10);
+	private static readonly TimeSpan _confirmLimit = TimeSpan.FromSeconds(3);
+	private static readonly TimeSpan _leaveLimit = TimeSpan.FromSeconds(5);
+	private static readonly TimeSpan _promptLimit = TimeSpan.FromSeconds(2);
+	private static readonly TimeSpan _step = TimeSpan.FromMilliseconds(100);
+
+	private static readonly ZoomTarget _leaveButton = new(ZoomArea.Toolbar, LabelMatch.Token, ZoomTokens.Leave);
+	private static readonly ZoomTarget _leaveMeeting = new(ZoomArea.LeavePrompt, LabelMatch.Exact, "Leave meeting");
+	private static readonly ZoomTarget _endForAll = new(ZoomArea.LeavePrompt, LabelMatch.Exact, "End meeting for all");
+
+	private readonly SemaphoreSlim _turn = new(1, 1);
+
+	/// <param name="wanted">The state to reach, or null to toggle.</param>
+	public Task<ActionResult> SwitchAsync(ZoomSwitch control, bool? wanted, CancellationToken cancellationToken) =>
+		RunAsync(async token =>
+		{
+			var snapshot = await watcher.RefreshAsync(token).ConfigureAwait(false);
+			if (NoCall(snapshot) is { } problem)
+			{
+				return problem;
+			}
+
+			if (control.Read(snapshot) is not { } current || snapshot.Stale)
+			{
+				return ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.StateUnknown());
+			}
+
+			var target = wanted ?? !current;
+			var state = target ? control.OnState : control.OffState;
+			if (current == target)
+			{
+				return ActionResult.Success(state);
+			}
+
+			var pressed = await watcher.Surface.PressAsync(control.Button, token).ConfigureAwait(false);
+			if (PressProblem(pressed) is { } failure)
+			{
+				return failure;
+			}
+
+			return await WaitAsync(() => SeesAsync(next => !next.Stale && control.Read(next) == target, token), _confirmLimit, token).ConfigureAwait(false)
+				? ActionResult.Success(state)
+				: ActionResult.Failed(ActionErrorCodes.Timeout, Strings.Errors.NotConfirmed());
+		}, cancellationToken);
+
+	public Task<ActionResult> LeaveAsync(bool endForAll, CancellationToken cancellationToken) =>
+		RunAsync(async token =>
+		{
+			if (NoCall(await watcher.RefreshAsync(token).ConfigureAwait(false)) is { } problem)
+			{
+				return problem;
+			}
+
+			// The user may already have pressed End, which would close the prompt on a second press.
+			var surface = watcher.Surface;
+			if (!await surface.IsOpenAsync(ZoomArea.LeavePrompt, token).ConfigureAwait(false))
+			{
+				if (PressProblem(await surface.PressAsync(_leaveButton, token).ConfigureAwait(false)) is { } failure)
+				{
+					return failure;
+				}
+			}
+
+			var answer = endForAll ? _endForAll : _leaveMeeting;
+			if (!await WaitAsync(() => surface.ExistsAsync(answer, token), _promptLimit, token).ConfigureAwait(false))
+			{
+				// The prompt stays open, so the user can still choose.
+				return endForAll && await surface.ExistsAsync(_leaveMeeting, token).ConfigureAwait(false)
+					? ActionResult.Failed(ActionErrorCodes.PermissionDenied, Strings.Errors.NotHost())
+					: ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.PromptNotRecognised());
+			}
+
+			if (PressProblem(await surface.PressAsync(answer, token).ConfigureAwait(false)) is { } refused)
+			{
+				return refused;
+			}
+
+			return await WaitAsync(() => SeesAsync(next => next.Call is null, token), _leaveLimit, token).ConfigureAwait(false)
+				? ActionResult.Success()
+				: ActionResult.Failed(ActionErrorCodes.Timeout, Strings.Errors.NotConfirmed());
+		}, cancellationToken);
+
+	public void Dispose() => _turn.Dispose();
+
+	private static ActionResult? NoCall(ZoomSnapshot snapshot) => snapshot.Status switch
+	{
+		ZoomStatus.InCall => null,
+		ZoomStatus.NotRunning => ActionResult.Failed(ActionErrorCodes.NotConnected, Strings.Errors.NotRunning()),
+		ZoomStatus.ControlsHidden => ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.ControlsHidden()),
+		_ => ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.NotInMeeting()),
+	};
+
+	/// <summary>Null when the press happened or may have happened; the caller then looks at the result.</summary>
+	private static ActionResult? PressProblem(PressOutcome outcome) => outcome switch
+	{
+		PressOutcome.Pressed or PressOutcome.Uncertain => null,
+		PressOutcome.NotFound => ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.ButtonNotFound()),
+		PressOutcome.Disabled => ActionResult.Failed(ActionErrorCodes.ProviderRejected, Strings.Errors.ButtonDisabled()),
+		_ => ActionResult.Failed(ActionErrorCodes.ProviderRejected, Strings.Errors.PressRefused()),
+	};
+
+	private async Task<bool> SeesAsync(Func<ZoomSnapshot, bool> expected, CancellationToken cancellationToken)
+	{
+		try
+		{
+			return expected(await watcher.RefreshAsync(cancellationToken).ConfigureAwait(false));
+		}
+		catch (ZoomAutomationException)
+		{
+			// Zoom rebuilds its controls after a press; the next look decides.
+			return false;
+		}
+	}
+
+	private async Task<bool> WaitAsync(Func<Task<bool>> condition, TimeSpan limit, CancellationToken cancellationToken)
+	{
+		var deadline = time.GetUtcNow() + limit;
+		while (!await condition().ConfigureAwait(false))
+		{
+			if (time.GetUtcNow() >= deadline)
+			{
+				return false;
+			}
+
+			await Task.Delay(_step, time, cancellationToken).ConfigureAwait(false);
+		}
+
+		return true;
+	}
+
+	private async Task<ActionResult> RunAsync(Func<CancellationToken, Task<ActionResult>> action, CancellationToken cancellationToken)
+	{
+		using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		limit.CancelAfter(_actionLimit);
+		try
+		{
+			await _turn.WaitAsync(limit.Token).ConfigureAwait(false);
+			try
+			{
+				return await action(limit.Token).ConfigureAwait(false);
+			}
+			finally
+			{
+				_turn.Release();
+			}
+		}
+		catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+		{
+			return ActionResult.Failed(ActionErrorCodes.Timeout, Strings.Errors.NotConfirmed());
+		}
+		catch (ZoomAutomationException)
+		{
+			return ActionResult.Failed(ActionErrorCodes.ProviderError, Strings.Errors.CannotRead());
+		}
+	}
+}

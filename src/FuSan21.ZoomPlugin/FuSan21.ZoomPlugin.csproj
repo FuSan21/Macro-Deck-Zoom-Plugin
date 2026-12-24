@@ -42,4 +42,8 @@
         <Content Include="Assets\icon.svg" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="FuSan21.ZoomPlugin.Tests" />
+    </ItemGroup>
+
 </Project>
