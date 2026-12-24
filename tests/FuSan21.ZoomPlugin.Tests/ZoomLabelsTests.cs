@@ -58,6 +58,7 @@ public sealed class ZoomLabelsTests
 	[TestCase("Video content Ada Example(Host, me), Computer audio muted,Video off,Feedback: yes", false, false, false, ZoomFeedback.Yes)]
 	[TestCase("Video content Ada Example(Host, me), Computer audio muted,Video off,Feedback: I'm away", false, false, false, ZoomFeedback.Away)]
 	[TestCase("Video content Ada Example(Host, me), Computer audio muted,Video off, Be right back", false, false, false, ZoomFeedback.BeRightBack)]
+	[TestCase("Video content Ada Example(Host, me, Participant ID: 123456), No audio connected,Video off,Hand raised, Active speaker", true, false, false, ZoomFeedback.None)]
 	public void The_own_tile_becomes_flags(string label, bool hand, bool sharing, bool recording, ZoomFeedback feedback) =>
 		Assert.That(ZoomLabels.ParseOwnTile([label]), Is.EqualTo(new OwnTile(hand, sharing, recording, false, feedback)));
 

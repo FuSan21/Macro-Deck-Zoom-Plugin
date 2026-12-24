@@ -156,7 +156,8 @@ public static partial class ZoomLabels
 	[GeneratedRegex(@"\bstart\b[^,.]*\bvideo\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex StartVideo();
 
-	// "(Host, me)" alone, "(Me)" once others are present. The comma after it separates it from a display name.
-	[GeneratedRegex(@"\((?:[^()]*,\s*)?me\)(?=\s*,)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+	// "(Host, me)" alone, "(Me)" once others are present, "(Host, me, Participant ID: 1)" without audio.
+	// The comma after it separates it from a display name.
+	[GeneratedRegex(@"\((?:[^()]*,\s*)?me(?:,[^()]*)?\)(?=\s*,)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex OwnMarker();
 }
