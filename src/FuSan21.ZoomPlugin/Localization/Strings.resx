@@ -319,4 +319,28 @@
   <data name="Issues.FixInZoom" xml:space="preserve">
     <value>Change this in Zoom. The message disappears by itself.</value>
   </data>
+  <data name="Widget.Name" xml:space="preserve">
+    <value>Zoom call status</value>
+  </data>
+  <data name="Widget.Description" xml:space="preserve">
+    <value>Shows how long you have been in the Zoom meeting, and whether your microphone and camera are on.</value>
+  </data>
+  <data name="Widget.InCall" xml:space="preserve">
+    <value>In a meeting</value>
+  </data>
+  <data name="Widget.Idle" xml:space="preserve">
+    <value>No Zoom meeting</value>
+  </data>
+  <data name="Widget.NotRunning" xml:space="preserve">
+    <value>Zoom is closed</value>
+  </data>
+  <data name="Widget.ControlsHidden" xml:space="preserve">
+    <value>Zoom controls hidden</value>
+  </data>
+  <data name="Widget.CameraOn" xml:space="preserve">
+    <value>Camera on</value>
+  </data>
+  <data name="Widget.CameraOff" xml:space="preserve">
+    <value>Camera off</value>
+  </data>
 </root>

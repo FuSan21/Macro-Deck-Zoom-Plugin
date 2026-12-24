@@ -288,6 +288,54 @@ public sealed partial class PluginTests
 	}
 
 	[Test]
+	public async Task Every_icon_an_action_shows_is_in_the_bundled_pack()
+	{
+		string[] actions =
+		[
+			"microphone", "camera", "raise-hand", "screen-share", "recording", "chat-panel", "people-panel",
+			"reaction", "reaction-effect", "feedback", "leave-call",
+		];
+		await using var pack = await System.IO.Compression.ZipFile.OpenReadAsync(
+			Path.Combine(TestContext.CurrentContext.TestDirectory, "icon-packs", "call.macroDeckIconPack"));
+		await using var content = await pack.GetEntry("pack.json")!.OpenAsync();
+		var names = (await System.Text.Json.JsonDocument.ParseAsync(content)).RootElement.GetProperty("icons").EnumerateArray()
+			.Select(icon => icon.GetProperty("name").GetString()).ToHashSet();
+		var on = new ZoomSnapshot { Muted = true, VideoOn = false, Sharing = true, Recording = true };
+
+		foreach (var action in actions)
+		{
+			foreach (var snapshot in new[] { ZoomSnapshot.Initial, on })
+			{
+				var icon = await Actions.ActionIcons.For(action, snapshot);
+				Assert.That(names, Does.Contain(icon!.Version), action);
+			}
+
+			Assert.That((await _harness.Actions.GetActionIconAsync(action, new Dictionary<string, object?>())).Succeeded, Is.True, action);
+		}
+
+		Assert.That(string.Join(" ", Actions.ActionIcons.Changed(ZoomSnapshot.Initial, on)),
+			Is.EqualTo("microphone camera screen-share recording"));
+	}
+
+	[Test]
+	public async Task A_change_in_zoom_is_announced()
+	{
+		var changed = new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously);
+		await JoinAsync();
+		_watcher.Changed += () =>
+		{
+			if (_watcher.Snapshot.Muted == true)
+			{
+				changed.TrySetResult(true);
+			}
+		};
+		_zoom.Reading = _zoom.Reading with { Muted = true };
+		await _watcher.RefreshAsync(CancellationToken.None);
+
+		Assert.That(await changed.Task.WaitAsync(TimeSpan.FromSeconds(5)), Is.True);
+	}
+
+	[Test]
 	public void Issues_appear_only_for_problems_in_zoom()
 	{
 		var now = _time.GetUtcNow();

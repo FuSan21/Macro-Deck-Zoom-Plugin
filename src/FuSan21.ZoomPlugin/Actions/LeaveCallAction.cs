@@ -5,7 +5,7 @@ using MacroDeck.Sdk.Actions;
 
 namespace FuSan21.ZoomPlugin.Actions;
 
-internal sealed class LeaveCallAction(ZoomWatcher watcher, ZoomController controller) : IActionDefinition, IStateProviderActionDefinition
+internal sealed class LeaveCallAction(ZoomWatcher watcher, ZoomController controller) : IActionDefinition, IStateProviderActionDefinition, IIconProviderActionDefinition
 {
 	private const string HowParameter = "how";
 	private const string Leave = "leave";
@@ -46,6 +46,10 @@ internal sealed class LeaveCallAction(ZoomWatcher watcher, ZoomController contro
 		IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>
 		Task.FromResult<ActionStateSnapshot?>(new ActionStateSnapshot(
 			_states, watcher.Snapshot.Status == ZoomStatus.InCall ? "available" : "unavailable"));
+
+	public Task<ActionIconSnapshot?> GetActionIconAsync(
+		IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>
+		ActionIcons.For(Id, watcher.Snapshot);
 
 	public IActionExecutor CreateExecutor() => new Executor(controller);
 

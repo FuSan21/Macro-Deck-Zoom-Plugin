@@ -1,21 +1,27 @@
 using FuSan21.ZoomPlugin.Actions;
+using FuSan21.ZoomPlugin.Widgets;
 using FuSan21.ZoomPlugin.Zoom;
 using MacroDeck.Sdk;
 using MacroDeck.Sdk.Actions;
 using MacroDeck.Sdk.Events;
 using MacroDeck.Sdk.Issues;
+using MacroDeck.Sdk.Ui;
 using MacroDeck.Sdk.Variables;
+using MacroDeck.Sdk.Widgets;
 
 namespace FuSan21.ZoomPlugin;
 
 /// <summary>Connects the Zoom watcher to Macro Deck.</summary>
-public sealed class PluginIntegration : IPluginIntegration, IVariableProvider, IEventProvider, IIntegrationIssueProvider
+public sealed class PluginIntegration : IPluginIntegration, IVariableProvider, IEventProvider,
+	IIntegrationIssueProvider, IWidgetTypeProvider, IUiProvider
 {
 	private readonly ZoomWatcher _watcher;
+	private readonly CallStatusWidget _widget;
 
-	public PluginIntegration(ZoomWatcher watcher, ZoomController controller)
+	public PluginIntegration(ZoomWatcher watcher, ZoomController controller, CallStatusWidget widget)
 	{
 		_watcher = watcher;
+		_widget = widget;
 		Actions =
 		[
 			SwitchAction.Microphone(watcher, controller),
@@ -39,7 +45,19 @@ public sealed class PluginIntegration : IPluginIntegration, IVariableProvider, I
 	public IReadOnlyList<EventDefinition> EventDefinitions => ZoomEvents.Definitions;
 
 	/// <summary>Can run again in the same process after a reconnect; the watcher replaces its session.</summary>
-	public Task InitializeAsync(IIntegrationContext context) => _watcher.StartAsync(context);
+	public Task InitializeAsync(IIntegrationContext context)
+	{
+		_widget.UseResources(context.UiResources);
+		return _watcher.StartAsync(context);
+	}
+
+	public Task InitializeAsync(IWidgetTypeProviderContext context, CancellationToken cancellationToken = default) =>
+		context.RegisterWidgetTypeAsync(CallStatusWidget.Descriptor, cancellationToken);
+
+	public IReadOnlyList<UiSurfaceDeclaration> Surfaces => CallStatusWidget.Surfaces;
+
+	public Task<IUiSession?> CreateSessionAsync(UiSessionRequest request, CancellationToken cancellationToken) =>
+		_widget.CreateSessionAsync(request, cancellationToken);
 
 	public Task ShutdownAsync() => _watcher.StopAsync();
 

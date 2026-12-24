@@ -1,3 +1,4 @@
+using FuSan21.ZoomPlugin.Widgets;
 using FuSan21.ZoomPlugin.Zoom;
 using FuSan21.ZoomPlugin.Zoom.Uia;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,7 @@ public static class ZoomServices
 		services.TryAddSingleton<Func<IZoomSurface>>(() => new UiaZoomSurface());
 		services.AddSingleton<ZoomWatcher>();
 		services.AddSingleton<ZoomController>();
+		services.AddSingleton<CallStatusWidget>();
 		return services;
 	}
 }

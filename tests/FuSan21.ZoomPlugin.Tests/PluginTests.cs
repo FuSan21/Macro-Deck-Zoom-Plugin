@@ -28,6 +28,7 @@ public sealed partial class PluginTests
 			builder.UseLocalization(Strings.LocalizationCatalog).RegisterIntegration<PluginIntegration>();
 			builder.Services.AddSingleton(_watcher);
 			builder.Services.AddSingleton(_controller);
+			builder.Services.AddSingleton(new Widgets.CallStatusWidget(_watcher, _time));
 		});
 		await _harness.InitializeIntegrationsAsync();
 		await _watcher.RefreshAsync(CancellationToken.None);

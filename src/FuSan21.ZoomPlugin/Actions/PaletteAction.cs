@@ -6,7 +6,7 @@ using MacroDeck.Sdk.Actions;
 namespace FuSan21.ZoomPlugin.Actions;
 
 /// <summary>Sends a one-time reaction from Zoom's reactions palette.</summary>
-internal sealed class PaletteAction : IActionDefinition, IStateProviderActionDefinition
+internal sealed class PaletteAction : IActionDefinition, IStateProviderActionDefinition, IIconProviderActionDefinition
 {
 	private readonly record struct Choice(string Value, LocalizedText Label, LabelMatch Match, string ZoomLabel);
 
@@ -77,6 +77,10 @@ internal sealed class PaletteAction : IActionDefinition, IStateProviderActionDef
 	public Task<ActionStateSnapshot?> GetActionStateAsync(
 		IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>
 		Task.FromResult<ActionStateSnapshot?>(CallStates.Snapshot(_watcher.Snapshot));
+
+	public Task<ActionIconSnapshot?> GetActionIconAsync(
+		IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>
+		ActionIcons.For(Id, _watcher.Snapshot);
 
 	public IActionExecutor CreateExecutor() => new Executor(this);
 

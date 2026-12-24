@@ -6,7 +6,7 @@ using MacroDeck.Sdk.Actions;
 namespace FuSan21.ZoomPlugin.Actions;
 
 /// <summary>Turns one of Zoom's lasting feedback marks on or off.</summary>
-internal sealed class FeedbackAction(ZoomWatcher watcher, ZoomController controller) : IActionDefinition, IStateProviderActionDefinition
+internal sealed class FeedbackAction(ZoomWatcher watcher, ZoomController controller) : IActionDefinition, IStateProviderActionDefinition, IIconProviderActionDefinition
 {
 	private const string FeedbackParameter = "feedback";
 	private const string ModeParameter = "mode";
@@ -73,6 +73,10 @@ internal sealed class FeedbackAction(ZoomWatcher watcher, ZoomController control
 			? new ActionStateSnapshot(_states, watcher.Snapshot.Feedback is not { } shown ? "unavailable"
 				: shown == choice.Feedback ? "active" : "inactive")
 			: null);
+
+	public Task<ActionIconSnapshot?> GetActionIconAsync(
+		IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>
+		ActionIcons.For(Id, watcher.Snapshot);
 
 	public IActionExecutor CreateExecutor() => new Executor(controller);
 

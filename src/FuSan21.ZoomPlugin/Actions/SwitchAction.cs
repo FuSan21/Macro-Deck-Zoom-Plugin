@@ -6,7 +6,7 @@ using MacroDeck.Sdk.Actions;
 namespace FuSan21.ZoomPlugin.Actions;
 
 /// <summary>An action for a control with two states: toggle it, or set one of the states.</summary>
-internal sealed partial class SwitchAction : IActionDefinition, IStateProviderActionDefinition
+internal sealed partial class SwitchAction : IActionDefinition, IStateProviderActionDefinition, IIconProviderActionDefinition
 {
 	private const string ModeParameter = "mode";
 	private const string Toggle = "toggle";
@@ -68,6 +68,10 @@ internal sealed partial class SwitchAction : IActionDefinition, IStateProviderAc
 			false => _control.OffState,
 			null => Unavailable,
 		}));
+
+	public Task<ActionIconSnapshot?> GetActionIconAsync(
+		IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>
+		ActionIcons.For(Id, _watcher.Snapshot);
 
 	public IActionExecutor CreateExecutor() => new Executor(this);
 

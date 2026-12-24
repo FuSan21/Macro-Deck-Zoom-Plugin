@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using FuSan21.ZoomPlugin.Actions;
 using MacroDeck.Sdk;
 using MacroDeck.Sdk.Logging;
 using Serilog;
@@ -28,6 +29,9 @@ public sealed class ZoomWatcher : IAsyncDisposable
 		_time = time;
 		_logger = logger.ForContext<ZoomWatcher>();
 	}
+
+	/// <summary>Raised after the snapshot changed, one call at a time. Handlers read <see cref="Snapshot"/>.</summary>
+	public event Action? Changed;
 
 	public ZoomSnapshot Snapshot { get; private set; } = ZoomSnapshot.Initial;
 
@@ -187,12 +191,21 @@ public sealed class ZoomWatcher : IAsyncDisposable
 	{
 		var failures = new FailureEpisodeTracker(time: _time);
 		var stopping = session.Stopping.Token;
+		var announced = ZoomSnapshot.Initial;
 		try
 		{
 			await foreach (var _ in session.Changes.Reader.ReadAllAsync(stopping).ConfigureAwait(false))
 			{
 				try
 				{
+					var snapshot = Snapshot;
+					Changed?.Invoke();
+					foreach (var action in ActionIcons.Changed(announced, snapshot))
+					{
+						await session.Context.Widgets.InvalidateIconAsync(action, stopping).ConfigureAwait(false);
+					}
+
+					announced = snapshot;
 					await session.Context.Variables.RequestDefinitionRefreshAsync(ZoomVariables.Ids, stopping).ConfigureAwait(false);
 					failures.RecordSuccess();
 				}
