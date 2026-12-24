@@ -92,7 +92,7 @@ public static partial class ZoomLabels
 		OwnTile? own = null;
 		foreach (var label in tileLabels)
 		{
-			var marker = OwnMarker().Match(label);
+			var marker = OwnTileMarker().Match(label);
 			if (!marker.Success)
 			{
 				continue;
@@ -108,6 +108,38 @@ public static partial class ZoomLabels
 		}
 
 		return own;
+	}
+
+	/// <summary>Reads the floating marker, whose button names the state or the press that ends it.</summary>
+	public static OwnMarker ParseOwnMarker(IEnumerable<string> labels)
+	{
+		foreach (var label in labels)
+		{
+			if (Starts("Lower hand"))
+			{
+				return new OwnMarker(true, ZoomFeedback.None);
+			}
+
+			if (Starts("I'm back"))
+			{
+				// The same words end "away" and "be right back".
+				return new OwnMarker(false, null);
+			}
+
+			ZoomFeedback? feedback = Starts("yes") ? ZoomFeedback.Yes
+				: Starts("no ") ? ZoomFeedback.No
+				: Starts("slow down") ? ZoomFeedback.SlowDown
+				: Starts("speed up") ? ZoomFeedback.SpeedUp
+				: null;
+			if (feedback is not null)
+			{
+				return new OwnMarker(false, feedback);
+			}
+
+			bool Starts(string text) => label.StartsWith(text, StringComparison.OrdinalIgnoreCase);
+		}
+
+		return OwnMarker.Nothing;
 	}
 
 	private static OwnTile ParseTileFlags(string text)
@@ -159,5 +191,5 @@ public static partial class ZoomLabels
 	// "(Host, me)" alone, "(Me)" once others are present, "(Host, me, Participant ID: 1)" without audio.
 	// The comma after it separates it from a display name.
 	[GeneratedRegex(@"\((?:[^()]*,\s*)?me(?:,[^()]*)?\)(?=\s*,)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-	private static partial Regex OwnMarker();
+	private static partial Regex OwnTileMarker();
 }

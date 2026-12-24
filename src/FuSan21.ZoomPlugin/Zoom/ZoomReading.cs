@@ -14,6 +14,15 @@ public enum ZoomFeedback
 /// <summary>What the user's own video tile says. It carries no names.</summary>
 public sealed record OwnTile(bool HandRaised, bool Sharing, bool Recording, bool ReactionShown, ZoomFeedback Feedback);
 
+/// <summary>
+/// The marker Zoom floats over the meeting while a hand is raised or feedback is on. The feedback is null when
+/// its label fits more than one.
+/// </summary>
+public sealed record OwnMarker(bool HandRaised, ZoomFeedback? Feedback)
+{
+	public static readonly OwnMarker Nothing = new(false, ZoomFeedback.None);
+}
+
 public enum MeetingWindow
 {
 	None,
@@ -53,7 +62,14 @@ public sealed record ZoomReading
 
 	public bool SharingToolbarVisible { get; init; }
 
+	/// <summary>Windows that Zoom only shows while the user shares, apart from the sharing toolbar.</summary>
+	public bool SharingExtrasVisible { get; init; }
+
+	/// <summary>Null in speaker view with other people, where Zoom only describes the person it shows.</summary>
 	public OwnTile? OwnTile { get; init; }
+
+	/// <summary>Null when the full meeting window is not showing, because the marker is hidden then.</summary>
+	public OwnMarker? OwnMarker { get; init; }
 }
 
 public enum ZoomStatus
@@ -94,8 +110,11 @@ public sealed record ZoomSnapshot
 
 	public bool? Recording { get; init; }
 
-	/// <summary>A recording was seen in this call and its end was not, so it may be paused.</summary>
-	public bool RecordingMayBePaused { get; init; }
+	/// <summary>The recording state last shown in this call. Changing it always brings the Record button back.</summary>
+	public bool? LastRecording { get; init; }
+
+	/// <summary>The marker can be missing although a hand or feedback is on: Zoom loses it in the floating view.</summary>
+	public bool MarkerMayBeLost { get; init; }
 
 	public bool? ChatOpen { get; init; }
 

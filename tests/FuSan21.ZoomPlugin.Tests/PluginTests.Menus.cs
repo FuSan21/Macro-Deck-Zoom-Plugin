@@ -188,9 +188,12 @@ public sealed partial class PluginTests
 	[TestCase("stop")]
 	public async Task Nothing_is_recorded_on_a_guess(string mode)
 	{
-		await JoinAsync();
+		// A call first seen minimised may have been recording for a while.
+		_zoom.Reading = FakeZoom.InCall with { ToolbarPresent = false, Window = MeetingWindow.Minimised };
+		await _watcher.RefreshAsync(CancellationToken.None);
 		_zoom.Pinned.Remove(ZoomTokens.Record);
 		_zoom.ShowsOwnTile = false;
+		await JoinAsync();
 
 		AssertFailed(await RunAsync("recording", "mode", mode), ActionErrorCodes.Unavailable);
 		Assert.That(_zoom.Presses, Is.Empty);
@@ -249,6 +252,7 @@ public sealed partial class PluginTests
 	public async Task Stopping_with_an_unknown_state_never_claims_that_sharing_is_off()
 	{
 		await JoinAsync();
+		_zoom.Reading = _zoom.Reading with { SharingExtrasVisible = true };
 		_zoom.ShowsOwnTile = false;
 
 		AssertFailed(await RunAsync("screen-share", "mode", "stop"), ActionErrorCodes.Unavailable);

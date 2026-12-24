@@ -47,7 +47,7 @@ public static class ZoomStateReader
 				Call = previous.Call,
 				Stale = true,
 				UnreadableSince = since,
-				RecordingMayBePaused = previous.RecordingMayBePaused,
+				LastRecording = previous.LastRecording,
 			};
 	}
 
@@ -76,7 +76,7 @@ public static class ZoomStateReader
 					Status = ZoomStatus.ControlsHidden,
 					Call = call,
 					HiddenSince = hiddenSince,
-					RecordingMayBePaused = previous.RecordingMayBePaused,
+					LastRecording = previous.LastRecording,
 				}
 				: previous with { Stale = true, HiddenSince = hiddenSince, GoneSince = null }, transitions);
 		}
@@ -115,7 +115,7 @@ public static class ZoomStateReader
 				transitions.Add(new CallTransition.Started());
 			}
 
-			return InCall(previous with { RecordingMayBePaused = false }, reading, new CallRecord(processId, joined ? now : null)) with
+			return InCall(previous with { LastRecording = null, HandRaised = null, Feedback = null, MarkerMayBeLost = false }, reading, new CallRecord(processId, joined ? now : null)) with
 			{
 				UnrecognisedSince = UnrecognisedSince(previous, reading, now),
 			};
@@ -141,11 +141,22 @@ public static class ZoomStateReader
 
 	private static ZoomSnapshot InCall(ZoomSnapshot previous, ZoomReading reading, CallRecord call)
 	{
-		var recording = reading.RecordingLabel == true || reading.OwnTile?.Recording == true ? true
-			: reading.RecordingLabel == false ? false
-			// The tile drops a paused recording, and the button may have left the toolbar.
-			: previous.RecordingMayBePaused ? null
-			: reading.OwnTile?.Recording;
+		var tile = reading.OwnTile;
+		var recording = reading.RecordingLabel
+			?? (tile?.Recording == true ? true
+			// The tile drops a paused recording, so its silence does not end one that was seen.
+			: previous.LastRecording ?? (tile is not null || call.StartedAt is not null ? false : null));
+
+		var marker = reading.OwnMarker;
+		var somethingOn = previous.HandRaised == true || previous.Feedback is not (null or ZoomFeedback.None);
+		var markerMayBeLost = tile is null
+			&& marker is null or { HandRaised: false, Feedback: ZoomFeedback.None }
+			&& (previous.MarkerMayBeLost || (marker is null && somethingOn));
+		if (markerMayBeLost)
+		{
+			marker = null;
+		}
+
 		return new ZoomSnapshot
 		{
 			Observed = true,
@@ -153,13 +164,16 @@ public static class ZoomStateReader
 			Call = call,
 			Muted = reading.Muted,
 			VideoOn = reading.VideoOn,
-			HandRaised = reading.OwnTile?.HandRaised,
-			Feedback = reading.OwnTile?.Feedback,
-			ReactionShown = reading.OwnTile?.ReactionShown,
-			// A hidden sharing toolbar must not look like a stopped share, so "off" needs the tile's word.
-			Sharing = reading.SharingToolbarVisible ? true : reading.OwnTile?.Sharing,
+			HandRaised = tile?.HandRaised ?? marker?.HandRaised,
+			Feedback = tile?.Feedback ?? marker?.Feedback,
+			ReactionShown = tile?.ReactionShown,
+			// A hidden sharing toolbar alone must not look like a stopped share.
+			Sharing = reading.SharingToolbarVisible || tile?.Sharing == true ? true
+				: tile is null && reading.SharingExtrasVisible ? null
+				: false,
 			Recording = recording,
-			RecordingMayBePaused = recording ?? previous.RecordingMayBePaused,
+			LastRecording = recording,
+			MarkerMayBeLost = markerMayBeLost,
 			ChatOpen = reading.ChatOpen,
 			PeopleOpen = reading.PeopleOpen,
 		};

@@ -66,6 +66,15 @@ public sealed class ZoomLabelsTests
 	public void A_reaction_is_seen_on_the_own_tile() =>
 		Assert.That(ZoomLabels.ParseOwnTile(["Video content Ada(Host, me), Video off,Reaction: Thumbs up"])!.ReactionShown, Is.True);
 
+	[TestCase("Lower hand Press F6 to return to the meeting controls", true, ZoomFeedback.None)]
+	[TestCase("yes Press F6 to return to the meeting controls", false, ZoomFeedback.Yes)]
+	[TestCase("no Press F6 to return to the meeting controls", false, ZoomFeedback.No)]
+	[TestCase("Slow down Press F6 to return to the meeting controls", false, ZoomFeedback.SlowDown)]
+	[TestCase("I'm back Press F6 to return to the meeting controls", false, null)]
+	[TestCase("Reactions", false, ZoomFeedback.None)]
+	public void The_marker_becomes_flags(string label, bool hand, ZoomFeedback? feedback) =>
+		Assert.That(ZoomLabels.ParseOwnMarker(["Reactions", label]), Is.EqualTo(new OwnMarker(hand, feedback)));
+
 	[Test]
 	public void Other_people_are_ignored()
 	{

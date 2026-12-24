@@ -217,13 +217,14 @@ public sealed class ZoomStateReaderTests
 	[Test]
 	public void A_hidden_sharing_toolbar_does_not_look_like_a_stopped_share()
 	{
-		See(_inCall with { SharingToolbarVisible = true, OwnTile = null });
+		var speakerView = _inCall with { OwnTile = null };
+		See(speakerView with { SharingToolbarVisible = true, SharingExtrasVisible = true });
 		Assert.That(_snapshot.Sharing, Is.True);
+		See(speakerView with { SharingExtrasVisible = true });
+		Assert.That(_snapshot.Sharing, Is.Null);
 		See(_inCall with { OwnTile = _inCall.OwnTile! with { Sharing = true } });
 		Assert.That(_snapshot.Sharing, Is.True);
-		See(_inCall with { OwnTile = null });
-		Assert.That(_snapshot.Sharing, Is.Null);
-		See(_inCall);
+		See(speakerView);
 		Assert.That(_snapshot.Sharing, Is.False);
 	}
 
@@ -234,33 +235,51 @@ public sealed class ZoomStateReaderTests
 		See(_inCall);
 		Assert.That(_snapshot.Recording, Is.False);
 		See(_inCall with { OwnTile = tile with { Recording = true }, RecordingLabel = true });
-		Assert.That(_snapshot.Recording, Is.True);
 
 		// Paused: the tile says nothing, first with the button on the toolbar, then without it.
 		See(_inCall with { RecordingLabel = true });
+		See(_inCall);
 		Assert.That(_snapshot.Recording, Is.True);
-		See(_inCall);
-		Assert.That(_snapshot.Recording, Is.Null);
 		See(_minimised, 10);
 		See(_minimised, 10);
-		See(_inCall);
-		Assert.That(_snapshot.Recording, Is.Null);
+		See(_inCall with { OwnTile = null });
+		Assert.That(_snapshot.Recording, Is.True);
 
 		See(_inCall with { RecordingLabel = false });
-		See(_inCall);
+		See(_inCall with { OwnTile = null });
 		Assert.That(_snapshot.Recording, Is.False);
 	}
 
 	[Test]
-	public void Without_the_own_tile_hand_and_feedback_are_unknown_and_recording_uses_the_toolbar()
+	public void Recording_is_unknown_when_nothing_was_seen_since_the_plugin_started_in_a_call()
 	{
-		See(_inCall with { OwnTile = null, RecordingLabel = true });
+		See(_inCall with { OwnTile = null });
+		Assert.That(_snapshot.Recording, Is.Null);
+	}
 
-		Assert.Multiple(() =>
-		{
-			Assert.That(_snapshot.HandRaised, Is.Null);
-			Assert.That(_snapshot.Feedback, Is.Null);
-			Assert.That(_snapshot.Recording, Is.True);
-		});
+	[Test]
+	public void In_speaker_view_the_marker_tells_hand_and_feedback()
+	{
+		var speakerView = _inCall with { OwnTile = null, OwnMarker = OwnMarker.Nothing };
+		See(speakerView);
+		Assert.That((_snapshot.HandRaised, _snapshot.Feedback), Is.EqualTo(((bool?)false, (ZoomFeedback?)ZoomFeedback.None)));
+		See(speakerView with { OwnMarker = new OwnMarker(true, ZoomFeedback.None) });
+		Assert.That(_snapshot.HandRaised, Is.True);
+		See(speakerView);
+		Assert.That(_snapshot.HandRaised, Is.False);
+	}
+
+	[Test]
+	public void A_marker_lost_in_the_floating_view_does_not_look_like_a_lowered_hand()
+	{
+		var speakerView = _inCall with { OwnTile = null, OwnMarker = OwnMarker.Nothing };
+		See(speakerView with { OwnMarker = new OwnMarker(true, ZoomFeedback.None) });
+		See(speakerView with { OwnMarker = null });
+		See(speakerView);
+		Assert.That(_snapshot.HandRaised, Is.Null);
+
+		See(_inCall);
+		See(speakerView);
+		Assert.That(_snapshot.HandRaised, Is.False);
 	}
 }

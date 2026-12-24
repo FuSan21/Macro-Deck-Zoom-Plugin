@@ -12,11 +12,14 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 	private const string SharingClass = "ZPFloatToolbarClass";
 	private const string ToolbarClass = "ZPControlPanelClass";
 	private const string VideoClass = "VideoRenderWndClass";
+	private const string MarkerClass = "ZPReactionAwarenessWndClass";
+	private const string AnnotationClass = "ZoomAnnoWindowWndClass";
 	private const string ChatWindowClass = "ZConfChatPopupContainerWndClass";
 	private const string PeopleWindowClass = "ZPlistPopupContainerWndClass";
 
 	private const int ButtonType = 50000;
 	private const int ListType = 50008;
+	private const int PaneType = 50033;
 	private const int TabType = 50018;
 	private const int NameProperty = 30005;
 	private const int ControlTypeProperty = 30003;
@@ -116,16 +119,19 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 
 		var microphone = Label(ZoomTokens.Microphone);
 		var camera = Label(ZoomTokens.Camera);
-		var (chat, people) = ReadPanels(own, ZoomLabels.ParsePanelOpen(Label(ZoomTokens.Chat)), ZoomLabels.ParsePanelOpen(Label(ZoomTokens.People)), watch);
+		var view = ReadMeetingView(
+			own, ZoomLabels.ParsePanelOpen(Label(ZoomTokens.Chat)), ZoomLabels.ParsePanelOpen(Label(ZoomTokens.People)), watch);
 		return reading with
 		{
 			ToolbarPresent = microphone is not null || camera is not null || Label(ZoomTokens.Leave) is not null,
 			Muted = ZoomLabels.ParseMuted(microphone),
 			VideoOn = ZoomLabels.ParseVideoOn(camera),
 			RecordingLabel = ZoomLabels.ParseRecording(labels),
-			ChatOpen = chat,
-			PeopleOpen = people,
-			OwnTile = ReadOwnTile(own, watch),
+			ChatOpen = view.Chat,
+			PeopleOpen = view.People,
+			SharingExtrasVisible = own.Exists(window => window is { ClassName: AnnotationClass, Visible: true }),
+			OwnTile = view.Tile,
+			OwnMarker = ReadOwnMarker(own, watch),
 		};
 
 		string? Label(string token) => labels.Find(label => ZoomLabels.HasToken(label, token));
@@ -135,37 +141,71 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 		window.Visible && window.ClassName is MeetingClass or FloatingClass or SharingClass;
 
 	/// <summary>
-	/// Zoom drops an unpinned panel button from the toolbar, so the panel itself is the second source:
-	/// its own window when popped out, or an accelerator only the open panel shows.
+	/// Reads the panels and the user's own tile. Zoom drops an unpinned panel button from the toolbar, so the panel
+	/// itself is the second source: its own window when popped out, or an accelerator only the open panel shows.
+	/// The tile is in a video window in speaker view, and in the meeting window in gallery view.
 	/// </summary>
-	private (bool? Chat, bool? People) ReadPanels(List<ZoomWindow> windows, bool? chat, bool? people, Stopwatch watch)
+	private (bool? Chat, bool? People, OwnTile? Tile) ReadMeetingView(
+		List<ZoomWindow> windows, bool? chat, bool? people, Stopwatch watch)
 	{
 		chat = windows.Exists(window => window is { ClassName: ChatWindowClass, Visible: true }) ? true : chat;
 		people = windows.Exists(window => window is { ClassName: PeopleWindowClass, Visible: true }) ? true : people;
-		if (chat is not null && people is not null
-			|| windows.Find(window => window is { ClassName: MeetingClass, Visible: true, Minimised: false }) is not { } meeting)
+		var tile = ReadOwnTile(windows, watch);
+		if (chat is not null && people is not null && tile is not null || FullWindow(windows) is not { } meeting)
 		{
-			return (chat, people);
+			return (chat, people, tile);
 		}
 
 		var (chatShown, peopleShown) = (false, false);
+		var tiles = new List<string>();
 		try
 		{
 			// Lists hold people and messages, which are not needed and can be long.
 			Visit(meeting, element =>
 			{
 				ThrowIfTooSlow(watch);
-				chatShown |= element.CachedControlType == TabType && ZoomLabels.HasToken(element.CachedName, "Ctrl+L");
-				peopleShown |= element.CachedControlType == ButtonType && ZoomLabels.HasToken(element.CachedName, "Alt+I");
-				return chatShown && peopleShown;
+				var type = element.CachedControlType;
+				if (type is not (TabType or ButtonType or PaneType) || element.CachedName is not { Length: > 0 } name)
+				{
+					return false;
+				}
+
+				chatShown |= type == TabType && ZoomLabels.HasToken(name, "Ctrl+L");
+				peopleShown |= type == ButtonType && ZoomLabels.HasToken(name, "Alt+I");
+				if (type == PaneType)
+				{
+					// These labels name people. They stay in this method and only flags leave it.
+					tiles.Add(name);
+				}
+
+				return false;
 			}, skipChildrenOf: ListType);
-			return (chat ?? chatShown, people ?? peopleShown);
+			return (chat ?? chatShown, people ?? peopleShown, tile ?? ZoomLabels.ParseOwnTile(tiles));
 		}
 		catch (Exception exception) when (IsAutomationError(exception))
 		{
-			return (chat, people);
+			return (chat, people, tile);
 		}
 	}
+
+	private OwnMarker? ReadOwnMarker(List<ZoomWindow> windows, Stopwatch watch)
+	{
+		if (FullWindow(windows) is null)
+		{
+			return null;
+		}
+
+		if (windows.Find(window => window is { ClassName: MarkerClass, Visible: true }) is not { } marker)
+		{
+			return OwnMarker.Nothing;
+		}
+
+		var labels = new List<string>();
+		return TryReadLabels(marker, labels, watch) ? ZoomLabels.ParseOwnMarker(labels) : null;
+	}
+
+	private static ZoomWindow? FullWindow(List<ZoomWindow> windows) =>
+		windows.Find(window => window is { ClassName: MeetingClass, Visible: true, Minimised: false });
 
 	private static void ThrowIfTooSlow(Stopwatch watch)
 	{
