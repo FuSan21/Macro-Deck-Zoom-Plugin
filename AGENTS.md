@@ -5,7 +5,8 @@ work in this repository, update this file as part of that change rather than lea
 
 This repository is the Zoom Plugin for Macro Deck 3, an out-of-process plugin for Windows that controls the
 Zoom Workplace desktop client through UI Automation. [README.md](README.md) is the human-facing guide. This
-file is the rule set for changing the code; read it first.
+file is the rule set for changing the code; read it first. [docs/zoom-behavior.md](docs/zoom-behavior.md) records how Zoom
+behaves, and [docs/REMAINING.md](docs/REMAINING.md) lists the open work.
 
 ## Orientation
 
