@@ -2,12 +2,14 @@ using MacroDeck.Sdk.Actions;
 
 namespace FuSan21.ZoomPlugin.Zoom;
 
-/// <summary>A two-state control: how to read it, how to press it and what its states are called.</summary>
-public sealed record ZoomSwitch(
-	ZoomTarget Button, Func<ZoomSnapshot, bool?> Read, string OnState, string OffState);
+/// <summary>How a two-state control is read and what its states are called.</summary>
+public sealed record ZoomSwitch(Func<ZoomSnapshot, bool?> Read, string OnState, string OffState)
+{
+	public string StateOf(bool on) => on ? OnState : OffState;
+}
 
 /// <summary>Carries out the actions. Reads only through the watcher and presses one thing at a time.</summary>
-public sealed class ZoomController(ZoomWatcher watcher, TimeProvider time) : IDisposable
+public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider time) : IDisposable
 {
 	/// <summary>Limit for a whole action, including the wait for the one before it.</summary>
 	private static readonly TimeSpan _actionLimit = TimeSpan.FromSeconds(10);
@@ -22,11 +24,12 @@ public sealed class ZoomController(ZoomWatcher watcher, TimeProvider time) : IDi
 
 	private readonly SemaphoreSlim _turn = new(1, 1);
 
+	/// <summary>Switches a toolbar button that is always there: microphone or camera.</summary>
 	/// <param name="wanted">The state to reach, or null to toggle.</param>
-	public Task<ActionResult> SwitchAsync(ZoomSwitch control, bool? wanted, CancellationToken cancellationToken) =>
-		RunAsync(async token =>
+	public Task<ActionResult> SwitchAsync(ZoomSwitch control, string token, bool? wanted, CancellationToken cancellationToken) =>
+		RunAsync(async stop =>
 		{
-			var snapshot = await watcher.RefreshAsync(token).ConfigureAwait(false);
+			var snapshot = await watcher.RefreshAsync(stop).ConfigureAwait(false);
 			if (NoCall(snapshot) is { } problem)
 			{
 				return problem;
@@ -38,19 +41,19 @@ public sealed class ZoomController(ZoomWatcher watcher, TimeProvider time) : IDi
 			}
 
 			var target = wanted ?? !current;
-			var state = target ? control.OnState : control.OffState;
+			var state = control.StateOf(target);
 			if (current == target)
 			{
 				return ActionResult.Success(state);
 			}
 
-			var pressed = await watcher.Surface.PressAsync(control.Button, token).ConfigureAwait(false);
+			var pressed = await watcher.Surface.PressAsync(new ZoomTarget(ZoomArea.Toolbar, LabelMatch.Token, token), stop).ConfigureAwait(false);
 			if (PressProblem(pressed) is { } failure)
 			{
 				return failure;
 			}
 
-			return await WaitAsync(() => SeesAsync(next => !next.Stale && control.Read(next) == target, token), _confirmLimit, token).ConfigureAwait(false)
+			return await WaitAsync(() => SeesAsync(next => !next.Stale && control.Read(next) == target, stop), _confirmLimit, stop).ConfigureAwait(false)
 				? ActionResult.Success(state)
 				: ActionResult.Failed(ActionErrorCodes.Timeout, Strings.Errors.NotConfirmed());
 		}, cancellationToken);

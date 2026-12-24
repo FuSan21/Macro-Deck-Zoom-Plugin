@@ -100,8 +100,14 @@ public sealed record ZoomSnapshot
 
 	public ZoomFeedback? Feedback { get; init; }
 
+	/// <summary>A reaction is showing on the user's own tile right now.</summary>
+	public bool? ReactionShown { get; init; }
+
 	/// <summary>Since when the controls have been out of reach, for the hold-back time.</summary>
 	public DateTimeOffset? HiddenSince { get; init; }
+
+	/// <summary>Since when neither the microphone nor the camera label was recognised, for the language hint.</summary>
+	public DateTimeOffset? UnrecognisedSince { get; init; }
 
 	/// <summary>Since when nothing of the call has been visible, for the end-of-call time.</summary>
 	public DateTimeOffset? GoneSince { get; init; }

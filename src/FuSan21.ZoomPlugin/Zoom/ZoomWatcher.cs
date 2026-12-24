@@ -34,6 +34,8 @@ public sealed class ZoomWatcher : IAsyncDisposable
 	/// <summary>The surface of the running session, or an error when the integration is stopped.</summary>
 	public IZoomSurface Surface => _session?.Surface ?? throw new ZoomAutomationException("The Zoom watcher is not running.");
 
+	public DateTimeOffset Now => _time.GetUtcNow();
+
 	public TimeSpan? CallDuration => Snapshot.Call?.StartedAt is { } started ? _time.GetUtcNow() - started : null;
 
 	public async Task StartAsync(IIntegrationContext context)

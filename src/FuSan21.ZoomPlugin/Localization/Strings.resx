@@ -139,4 +139,184 @@
   <data name="Errors.InvalidChoice" xml:space="preserve">
     <value>The selected option is not valid.</value>
   </data>
+  <data name="Actions.RaiseHand.Name" xml:space="preserve">
+    <value>Raise hand</value>
+  </data>
+  <data name="Actions.RaiseHand.Description" xml:space="preserve">
+    <value>Raises or lowers your hand in the Zoom meeting. Zoom replaces any active feedback, such as Yes or No.</value>
+  </data>
+  <data name="Actions.RaiseHand.Raise" xml:space="preserve">
+    <value>Raise</value>
+  </data>
+  <data name="Actions.RaiseHand.Lower" xml:space="preserve">
+    <value>Lower</value>
+  </data>
+  <data name="Actions.ScreenShare.Name" xml:space="preserve">
+    <value>Share screen</value>
+  </data>
+  <data name="Actions.ScreenShare.Description" xml:space="preserve">
+    <value>Opens Zoom's window for choosing what to share, or stops sharing. Zoom only accepts a real click for stopping, so the plugin briefly moves your mouse pointer.</value>
+  </data>
+  <data name="Actions.ScreenShare.Stop" xml:space="preserve">
+    <value>Stop sharing</value>
+  </data>
+  <data name="Actions.Recording.Name" xml:space="preserve">
+    <value>Record</value>
+  </data>
+  <data name="Actions.Recording.Description" xml:space="preserve">
+    <value>Starts or stops recording the Zoom meeting.</value>
+  </data>
+  <data name="Actions.Recording.Start" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Actions.Recording.Stop" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Actions.ChatPanel.Name" xml:space="preserve">
+    <value>Chat</value>
+  </data>
+  <data name="Actions.ChatPanel.Description" xml:space="preserve">
+    <value>Opens or closes the meeting chat.</value>
+  </data>
+  <data name="Actions.PeoplePanel.Name" xml:space="preserve">
+    <value>Participants</value>
+  </data>
+  <data name="Actions.PeoplePanel.Description" xml:space="preserve">
+    <value>Opens or closes the participants list.</value>
+  </data>
+  <data name="Actions.Panel.Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Actions.Panel.Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Actions.Reaction.Name" xml:space="preserve">
+    <value>Send reaction</value>
+  </data>
+  <data name="Actions.Reaction.Description" xml:space="preserve">
+    <value>Sends an emoji reaction. Zoom's reactions panel opens for a moment.</value>
+  </data>
+  <data name="Actions.Reaction.Label" xml:space="preserve">
+    <value>Reaction</value>
+  </data>
+  <data name="Actions.ReactionEffect.Name" xml:space="preserve">
+    <value>Send animated reaction</value>
+  </data>
+  <data name="Actions.ReactionEffect.Description" xml:space="preserve">
+    <value>Sends a reaction with an animated effect. Your camera must be on.</value>
+  </data>
+  <data name="Actions.ReactionEffect.Label" xml:space="preserve">
+    <value>Effect</value>
+  </data>
+  <data name="Actions.Feedback.Name" xml:space="preserve">
+    <value>Feedback</value>
+  </data>
+  <data name="Actions.Feedback.Description" xml:space="preserve">
+    <value>Shows feedback next to your name until you turn it off. Zoom shows one at a time and lowers a raised hand. Be right back also mutes your microphone and turns off your camera.</value>
+  </data>
+  <data name="Actions.Feedback.Label" xml:space="preserve">
+    <value>Feedback</value>
+  </data>
+  <data name="Actions.Feedback.On" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="Actions.Feedback.Off" xml:space="preserve">
+    <value>Turn off</value>
+  </data>
+  <data name="Choices.Clap" xml:space="preserve">
+    <value>Clap</value>
+  </data>
+  <data name="Choices.ThumbsUp" xml:space="preserve">
+    <value>Thumbs up</value>
+  </data>
+  <data name="Choices.Heart" xml:space="preserve">
+    <value>Heart</value>
+  </data>
+  <data name="Choices.Joy" xml:space="preserve">
+    <value>Joy</value>
+  </data>
+  <data name="Choices.OpenMouth" xml:space="preserve">
+    <value>Open mouth</value>
+  </data>
+  <data name="Choices.Tada" xml:space="preserve">
+    <value>Tada</value>
+  </data>
+  <data name="Choices.Balloon" xml:space="preserve">
+    <value>Balloon</value>
+  </data>
+  <data name="Choices.Rocket" xml:space="preserve">
+    <value>Rocket</value>
+  </data>
+  <data name="Choices.Yes" xml:space="preserve">
+    <value>Yes</value>
+  </data>
+  <data name="Choices.No" xml:space="preserve">
+    <value>No</value>
+  </data>
+  <data name="Choices.SlowDown" xml:space="preserve">
+    <value>Slow down</value>
+  </data>
+  <data name="Choices.SpeedUp" xml:space="preserve">
+    <value>Speed up</value>
+  </data>
+  <data name="Choices.Away" xml:space="preserve">
+    <value>Away</value>
+  </data>
+  <data name="Choices.BeRightBack" xml:space="preserve">
+    <value>Be right back</value>
+  </data>
+  <data name="States.Raised" xml:space="preserve">
+    <value>Raised</value>
+  </data>
+  <data name="States.Lowered" xml:space="preserve">
+    <value>Lowered</value>
+  </data>
+  <data name="States.Sharing" xml:space="preserve">
+    <value>Sharing</value>
+  </data>
+  <data name="States.NotSharing" xml:space="preserve">
+    <value>Not sharing</value>
+  </data>
+  <data name="Status.ChooseShare" xml:space="preserve">
+    <value>Choose what to share in Zoom.</value>
+  </data>
+  <data name="Status.Sent" xml:space="preserve">
+    <value>Zoom took the press but does not show the result.</value>
+  </data>
+  <data name="Errors.CameraNeeded" xml:space="preserve">
+    <value>Turn on your camera first. Zoom only plays effects with the camera on.</value>
+  </data>
+  <data name="Errors.PickerNotShown" xml:space="preserve">
+    <value>Zoom did not open its sharing window. The host may have disabled sharing.</value>
+  </data>
+  <data name="Errors.SharingToolbarHidden" xml:space="preserve">
+    <value>Zoom's sharing toolbar is not visible, so sharing could not be stopped. Stop it in Zoom.</value>
+  </data>
+  <data name="Errors.SharingToolbarCovered" xml:space="preserve">
+    <value>Another window covers Zoom's Stop share button. Sharing continues.</value>
+  </data>
+  <data name="Errors.MouseBusy" xml:space="preserve">
+    <value>A mouse button or modifier key was held down, so nothing was clicked. Sharing continues.</value>
+  </data>
+  <data name="Errors.ClickRefused" xml:space="preserve">
+    <value>Windows did not allow the click. Sharing continues.</value>
+  </data>
+  <data name="Errors.StopRecordingNotOffered" xml:space="preserve">
+    <value>Zoom did not offer to stop the recording.</value>
+  </data>
+  <data name="Issues.ControlsHidden.Title" xml:space="preserve">
+    <value>Zoom's meeting controls are hidden</value>
+  </data>
+  <data name="Issues.ControlsHidden.Description" xml:space="preserve">
+    <value>The plugin cannot read or press Zoom's buttons right now. Restore the meeting window if it is minimized. If it is open, turn on the setting that keeps meeting controls visible in Zoom.</value>
+  </data>
+  <data name="Issues.Language.Title" xml:space="preserve">
+    <value>Zoom's buttons are not recognized</value>
+  </data>
+  <data name="Issues.Language.Description" xml:space="preserve">
+    <value>The plugin reads Zoom's button labels and only knows them in English. Set Zoom to English to use it.</value>
+  </data>
+  <data name="Issues.FixInZoom" xml:space="preserve">
+    <value>Change this in Zoom. The message disappears by itself.</value>
+  </data>
 </root>

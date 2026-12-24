@@ -62,7 +62,7 @@ public static class ZoomStateReader
 		previous = previous with { UnreadableSince = null };
 		if (sameMeeting && reading.ToolbarPresent && reading.Window != MeetingWindow.None)
 		{
-			return (InCall(reading, call), transitions);
+			return (InCall(reading, call) with { UnrecognisedSince = UnrecognisedSince(previous, reading, now) }, transitions);
 		}
 
 		if (sameMeeting && reading.Window != MeetingWindow.None)
@@ -107,7 +107,10 @@ public static class ZoomStateReader
 				transitions.Add(new CallTransition.Started());
 			}
 
-			return InCall(reading, new CallRecord(processId, joined ? now : null));
+			return InCall(reading, new CallRecord(processId, joined ? now : null)) with
+			{
+				UnrecognisedSince = UnrecognisedSince(previous, reading, now),
+			};
 		}
 
 		if (reading.Window != MeetingWindow.Minimised)
@@ -124,6 +127,10 @@ public static class ZoomStateReader
 		};
 	}
 
+	// One label alone can be unknown for other reasons, such as audio that is not connected.
+	private static DateTimeOffset? UnrecognisedSince(ZoomSnapshot previous, ZoomReading reading, DateTimeOffset now) =>
+		reading is { Muted: null, VideoOn: null } ? previous.UnrecognisedSince ?? now : null;
+
 	private static ZoomSnapshot InCall(ZoomReading reading, CallRecord call) => new()
 	{
 		Observed = true,
@@ -133,6 +140,7 @@ public static class ZoomStateReader
 		VideoOn = reading.VideoOn,
 		HandRaised = reading.OwnTile?.HandRaised,
 		Feedback = reading.OwnTile?.Feedback,
+		ReactionShown = reading.OwnTile?.ReactionShown,
 		// A hidden sharing toolbar must not look like a stopped share, so "off" needs the tile's word.
 		Sharing = reading.SharingToolbarVisible ? true : reading.OwnTile?.Sharing,
 		Recording = reading.OwnTile?.Recording ?? reading.RecordingLabel,

@@ -8,7 +8,7 @@ namespace FuSan21.ZoomPlugin.Tests;
 
 /// <summary>The plugin as Macro Deck drives it, with only Zoom itself replaced.</summary>
 [TestFixture]
-public sealed class PluginTests
+public sealed partial class PluginTests
 {
 	private FakeZoom _zoom;
 	private SkippingTime _time;
@@ -163,7 +163,7 @@ public sealed class PluginTests
 		await JoinAsync();
 
 		Assert.That((await RunAsync("leave-call", "how", how)).Succeeded, Is.True);
-		Assert.That(string.Join(" > ", _zoom.Presses), Is.EqualTo($"{ZoomTokens.Leave} > {answer}"));
+		Assert.That(_zoom.PressLog, Is.EqualTo($"{ZoomTokens.Leave} > {answer}"));
 	}
 
 	[Test]
@@ -173,7 +173,7 @@ public sealed class PluginTests
 		_zoom.Open.Add(ZoomArea.LeavePrompt);
 
 		Assert.That((await RunAsync("leave-call", "how", "leave")).Succeeded, Is.True);
-		Assert.That(string.Join(" > ", _zoom.Presses), Is.EqualTo("Leave meeting"));
+		Assert.That(_zoom.PressLog, Is.EqualTo("Leave meeting"));
 	}
 
 	[Test]

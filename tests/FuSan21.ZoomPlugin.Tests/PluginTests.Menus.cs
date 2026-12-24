@@ -1,0 +1,296 @@
+using FuSan21.ZoomPlugin.Zoom;
+using MacroDeck.Plugin.Testing;
+using MacroDeck.Sdk.Actions;
+using NUnit.Framework;
+
+namespace FuSan21.ZoomPlugin.Tests;
+
+/// <summary>Actions that go through Zoom's menus, panels and palette.</summary>
+public sealed partial class PluginTests
+{
+	private Task<CapabilityInvocationOutcome> FeedbackAsync(string feedback, string mode) => _harness.Actions.ExecuteAsync(
+		"feedback", new Dictionary<string, object?> { ["feedback"] = feedback, ["mode"] = mode });
+
+	private static void AssertWorked(CapabilityInvocationOutcome outcome) =>
+		Assert.That(outcome.Succeeded, Is.True, outcome.Error?.ToString());
+
+	[TestCase("toggle", false, true)]
+	[TestCase("raise", false, true)]
+	[TestCase("lower", true, false)]
+	[TestCase("toggle", true, false)]
+	public async Task The_hand_reaches_the_wanted_state(string mode, bool before, bool after)
+	{
+		await JoinAsync();
+		_zoom.Tile = _zoom.Tile with { HandRaised = before };
+
+		AssertWorked(await RunAsync("raise-hand", "mode", mode));
+		Assert.That(_zoom.Tile.HandRaised, Is.EqualTo(after));
+	}
+
+	[Test]
+	public async Task A_raised_hand_is_not_raised_again()
+	{
+		await JoinAsync();
+		_zoom.Tile = _zoom.Tile with { HandRaised = true };
+
+		AssertWorked(await RunAsync("raise-hand", "mode", "raise"));
+		Assert.That(_zoom.Presses, Is.Empty);
+	}
+
+	[Test]
+	public async Task Without_the_own_tile_the_palette_tells_the_hand_state()
+	{
+		await JoinAsync();
+		_zoom.ShowsOwnTile = false;
+		_zoom.Tile = _zoom.Tile with { HandRaised = true };
+
+		AssertWorked(await RunAsync("raise-hand", "mode", "raise"));
+		Assert.Multiple(() =>
+		{
+			Assert.That(_zoom.Tile.HandRaised, Is.True);
+			Assert.That(_zoom.Open, Does.Not.Contain(ZoomArea.Palette));
+		});
+	}
+
+	[TestCase("yes")]
+	[TestCase("speed-up")]
+	[TestCase("away")]
+	[TestCase("be-right-back")]
+	public async Task Feedback_can_be_turned_on_and_off(string feedback)
+	{
+		await JoinAsync();
+
+		AssertWorked(await FeedbackAsync(feedback, "on"));
+		Assert.That(_zoom.Tile.Feedback, Is.Not.EqualTo(ZoomFeedback.None));
+		AssertWorked(await FeedbackAsync(feedback, "off"));
+		Assert.That(_zoom.Tile.Feedback, Is.EqualTo(ZoomFeedback.None));
+	}
+
+	[Test]
+	public async Task Turning_one_feedback_off_leaves_another_alone()
+	{
+		await JoinAsync();
+		_zoom.Tile = _zoom.Tile with { Feedback = ZoomFeedback.BeRightBack };
+
+		AssertWorked(await FeedbackAsync("away", "off"));
+		Assert.That(_zoom.Presses, Is.Empty);
+	}
+
+	[Test]
+	public async Task Away_is_not_guessed_without_the_own_tile()
+	{
+		await JoinAsync();
+		_zoom.ShowsOwnTile = false;
+
+		AssertFailed(await FeedbackAsync("away", "toggle"), ActionErrorCodes.Unavailable);
+		Assert.That(_zoom.Presses, Is.Empty);
+	}
+
+	[Test]
+	public async Task A_reaction_opens_the_palette_once()
+	{
+		await JoinAsync();
+
+		AssertWorked(await RunAsync("reaction", "reaction", "thumbs-up"));
+		Assert.That(_zoom.PressLog, Is.EqualTo("Ctrl+Shift+Y > Alt+Shift+5"));
+	}
+
+	[Test]
+	public async Task An_effect_without_the_camera_is_explained_and_the_palette_closed()
+	{
+		await JoinAsync();
+
+		AssertFailed(await RunAsync("reaction-effect", "effect", "rocket"), ActionErrorCodes.ProviderRejected);
+		Assert.That(_zoom.Open, Does.Not.Contain(ZoomArea.Palette));
+	}
+
+	[Test]
+	public async Task An_effect_is_sent_with_the_camera_on()
+	{
+		await JoinAsync();
+		_zoom.Reading = _zoom.Reading with { VideoOn = true };
+
+		AssertWorked(await RunAsync("reaction-effect", "effect", "rocket"));
+	}
+
+	[TestCase("chat-panel")]
+	[TestCase("people-panel")]
+	public async Task A_panel_opens_and_closes(string action)
+	{
+		await JoinAsync();
+		_zoom.Reading = _zoom.Reading with { ChatOpen = false, PeopleOpen = false };
+
+		AssertWorked(await RunAsync(action, "mode", "open"));
+		Assert.That(_zoom.Reading.ChatOpen == true || _zoom.Reading.PeopleOpen == true, Is.True);
+		AssertWorked(await RunAsync(action, "mode", "close"));
+		Assert.That(_zoom.Reading.ChatOpen == true || _zoom.Reading.PeopleOpen == true, Is.False);
+	}
+
+	[Test]
+	public async Task A_panel_with_an_unknown_state_can_only_be_toggled()
+	{
+		await JoinAsync();
+
+		AssertFailed(await RunAsync("chat-panel", "mode", "open"), ActionErrorCodes.Unavailable);
+		Assert.That(_zoom.Presses, Is.Empty);
+		AssertWorked(await RunAsync("chat-panel", "mode", "toggle"));
+	}
+
+	[Test]
+	public async Task An_unpinned_button_is_pressed_in_the_hidden_more_menu()
+	{
+		await JoinAsync();
+		_zoom.Pinned.Remove(ZoomTokens.Record);
+
+		AssertWorked(await RunAsync("recording", "mode", "start"));
+		Assert.That(_zoom.PressLog, Is.EqualTo("Record row"));
+	}
+
+	[Test]
+	public async Task The_more_menu_is_opened_when_zoom_has_not_built_it()
+	{
+		await JoinAsync();
+		_zoom.Pinned.Clear();
+		_zoom.Open.Clear();
+
+		AssertWorked(await RunAsync("screen-share", "mode", "toggle"));
+		Assert.That(_zoom.PressLog, Is.EqualTo("More meeting controls > Share row"));
+	}
+
+	[TestCase(true, "Record > Stop recording")]
+	[TestCase(false, "Record row > Stop recording")]
+	public async Task Stopping_a_recording_uses_zooms_menu(bool pinned, string presses)
+	{
+		await JoinAsync();
+		_zoom.Tile = _zoom.Tile with { Recording = true };
+		if (!pinned)
+		{
+			_zoom.Pinned.Remove(ZoomTokens.Record);
+		}
+
+		AssertWorked(await RunAsync("recording", "mode", "stop"));
+		Assert.That(_zoom.PressLog, Is.EqualTo(presses));
+		Assert.That(_zoom.Tile.Recording, Is.False);
+	}
+
+	[TestCase("toggle")]
+	[TestCase("start")]
+	[TestCase("stop")]
+	public async Task Nothing_is_recorded_on_a_guess(string mode)
+	{
+		await JoinAsync();
+		_zoom.ShowsOwnTile = false;
+
+		AssertFailed(await RunAsync("recording", "mode", mode), ActionErrorCodes.Unavailable);
+		Assert.That(_zoom.Presses, Is.Empty);
+	}
+
+	[TestCase(true)]
+	[TestCase(false)]
+	public async Task Sharing_opens_zooms_picker_even_without_the_own_tile(bool ownTile)
+	{
+		await JoinAsync();
+		_zoom.ShowsOwnTile = ownTile;
+
+		AssertWorked(await RunAsync("screen-share", "mode", "toggle"));
+		Assert.That(_zoom.Open, Does.Contain(ZoomArea.SharePicker));
+	}
+
+	[Test]
+	public async Task A_share_that_zoom_does_not_offer_fails()
+	{
+		await JoinAsync();
+		_zoom.OnPress = _ => PressOutcome.Pressed;
+
+		AssertFailed(await RunAsync("screen-share", "mode", "toggle"), ActionErrorCodes.ProviderRejected);
+	}
+
+	private async Task ShareAsync()
+	{
+		await JoinAsync();
+		_zoom.Tile = _zoom.Tile with { Sharing = true };
+		_zoom.Reading = _zoom.Reading with { SharingToolbarVisible = true };
+	}
+
+	[TestCase("toggle")]
+	[TestCase("stop")]
+	public async Task Sharing_is_stopped_with_one_click(string mode)
+	{
+		await ShareAsync();
+
+		AssertWorked(await RunAsync("screen-share", "mode", mode));
+		Assert.That(_zoom.PressLog, Is.EqualTo("click"));
+	}
+
+	[TestCase(StopShareOutcome.UserBusy, ActionErrorCodes.Unavailable)]
+	[TestCase(StopShareOutcome.Covered, ActionErrorCodes.Unavailable)]
+	[TestCase(StopShareOutcome.ToolbarHidden, ActionErrorCodes.Unavailable)]
+	[TestCase(StopShareOutcome.InputRefused, ActionErrorCodes.PermissionDenied)]
+	public async Task A_share_that_could_not_be_stopped_is_reported(StopShareOutcome outcome, string code)
+	{
+		await ShareAsync();
+		_zoom.StopShare = outcome;
+
+		AssertFailed(await RunAsync("screen-share", "mode", "stop"), code);
+	}
+
+	[Test]
+	public async Task Stopping_with_an_unknown_state_never_claims_that_sharing_is_off()
+	{
+		await JoinAsync();
+		_zoom.ShowsOwnTile = false;
+
+		AssertFailed(await RunAsync("screen-share", "mode", "stop"), ActionErrorCodes.Unavailable);
+	}
+
+	[Test]
+	public async Task Every_action_reports_a_state_and_is_unavailable_outside_a_call()
+	{
+		string[] actions =
+		[
+			"microphone", "camera", "raise-hand", "screen-share", "recording", "chat-panel", "people-panel",
+			"reaction", "reaction-effect", "feedback", "leave-call",
+		];
+		foreach (var action in actions)
+		{
+			var outcome = await _harness.Actions.GetActionStateAsync(
+				action, new Dictionary<string, object?> { ["feedback"] = "yes" });
+			Assert.That(ActiveState(outcome), Is.EqualTo("unavailable"), action);
+		}
+
+		await JoinAsync();
+		_zoom.Reading = _zoom.Reading with { ChatOpen = false, PeopleOpen = true };
+		await _watcher.RefreshAsync(CancellationToken.None);
+		var states = new List<string?>();
+		foreach (var action in actions)
+		{
+			states.Add(ActiveState(await _harness.Actions.GetActionStateAsync(
+				action, new Dictionary<string, object?> { ["feedback"] = "yes" })));
+		}
+
+		Assert.That(string.Join(" ", states), Is.EqualTo(
+			"unmuted off lowered not-sharing not-recording inactive active available available inactive available"));
+
+		static string? ActiveState(CapabilityInvocationOutcome outcome) =>
+			System.Text.Json.JsonSerializer.SerializeToElement(outcome.Data).EnumerateObject()
+				.Single(property => property.Name.Equals("activeStateId", StringComparison.OrdinalIgnoreCase)).Value.GetString();
+	}
+
+	[Test]
+	public void Issues_appear_only_for_problems_in_zoom()
+	{
+		var now = _time.GetUtcNow();
+		var inCall = new ZoomSnapshot { Observed = true, Status = ZoomStatus.InCall };
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(Ids(new ZoomSnapshot { Observed = true, Status = ZoomStatus.NotRunning }), Is.Empty);
+			Assert.That(Ids(inCall), Is.Empty);
+			Assert.That(Ids(inCall with { UnrecognisedSince = now.AddSeconds(-3) }), Is.Empty);
+			Assert.That(Ids(inCall with { UnrecognisedSince = now.AddSeconds(-10) }), Is.EqualTo("language-not-supported"));
+			Assert.That(Ids(inCall with { Status = ZoomStatus.ControlsHidden }), Is.EqualTo("controls-hidden"));
+		});
+
+		string Ids(ZoomSnapshot snapshot) => string.Join(" ", ZoomIssues.For(snapshot, now).Select(issue => issue.Id));
+	}
+}
