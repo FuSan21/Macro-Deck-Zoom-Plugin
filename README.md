@@ -72,7 +72,7 @@ while you were already in the meeting.
 - If the plugin starts while you are already in a meeting, some states can stay unavailable until Zoom shows them.
 
 Not tested: cloud recording (only recording to this computer was), someone else recording, breakout rooms, waiting rooms,
-the host ending the meeting for you, Zoom in other languages, and sharing on a second monitor with another scaling.
+the host ending the meeting for you, and Zoom in other languages.
 
 ## Privacy
 
