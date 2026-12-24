@@ -190,7 +190,7 @@ public sealed partial class PluginTests
 		await JoinAsync();
 		_zoom.HostMustBeReplaced = true;
 
-		Assert.That((await RunAsync("leave-call", "how", "leave")).Succeeded, Is.True);
+		Assert.That(StatusOf(await RunAsync("leave-call", "how", "leave")), Is.EqualTo("accepted"));
 		Assert.That(_zoom.PressLog, Is.EqualTo($"{ZoomTokens.Leave} > Leave meeting"));
 		Assert.That(_zoom.Open, Does.Contain(ZoomArea.LeavePrompt));
 	}
@@ -205,6 +205,102 @@ public sealed partial class PluginTests
 		Assert.That((await RunAsync("leave-call", "how", "leave-and-assign-host")).Succeeded, Is.True);
 		Assert.That(_zoom.PressLog, Is.EqualTo(presses));
 		Assert.That(_watcher.Snapshot.Call, Is.Null);
+	}
+
+	[TestCase("leave", "accepted", "")]
+	[TestCase("leave-and-assign-host", "succeeded", "Assign and leave")]
+	[TestCase("end-for-all", null, "")]
+	public async Task With_the_host_list_already_open(string how, string? status, string presses)
+	{
+		await JoinAsync();
+		_zoom.Open.Add(ZoomArea.LeavePrompt);
+		_zoom.Prompt.Clear();
+		_zoom.Prompt.Add("Assign and leave");
+
+		var outcome = await RunAsync("leave-call", "how", how);
+
+		Assert.That(outcome.Succeeded ? StatusOf(outcome) : null, Is.EqualTo(status));
+		Assert.That(_zoom.PressLog, Is.EqualTo(presses));
+	}
+
+	[Test]
+	public async Task A_prompt_that_closes_while_it_is_read_does_not_spoil_a_successful_leave()
+	{
+		await JoinAsync();
+		var failures = 3;
+		_zoom.OnLook = _ => _zoom.PressLog.EndsWith("Leave meeting", StringComparison.Ordinal) && failures-- > 0
+			? Task.FromException(new ZoomAutomationException("closing"))
+			: Task.CompletedTask;
+
+		Assert.That(StatusOf(await RunAsync("leave-call", "how", "leave")), Is.EqualTo("succeeded"));
+	}
+
+	[Test]
+	public async Task An_action_that_gets_no_answer_ends_after_its_time_limit()
+	{
+		await JoinAsync();
+		var waiting = new TaskCompletionSource();
+		_zoom.OnLook = token =>
+		{
+			waiting.TrySetResult();
+			return Task.Delay(Timeout.Infinite, token);
+		};
+
+		var run = RunAsync("reaction", "reaction", "clap");
+		await waiting.Task.WaitAsync(TimeSpan.FromSeconds(5));
+		_time.Advance(10);
+
+		AssertFailed(await run.WaitAsync(TimeSpan.FromSeconds(5)), ActionErrorCodes.Timeout);
+		Assert.That(_zoom.Open, Does.Not.Contain(ZoomArea.Palette));
+	}
+
+	[Test]
+	public async Task A_cancelled_action_closes_the_menu_it_opened_and_lets_the_next_one_run()
+	{
+		await JoinAsync();
+		using var cancellation = new CancellationTokenSource();
+		_zoom.OnLook = token => Task.WhenAll(cancellation.CancelAsync(), Task.Delay(Timeout.Infinite, token));
+
+		Assert.CatchAsync<OperationCanceledException>(() => _controller.ReactAsync(
+			new ZoomTarget(ZoomArea.Palette, LabelMatch.Token, "Alt+Shift+4"), needsCamera: false, cancellation.Token));
+		Assert.That(_zoom.Open, Does.Not.Contain(ZoomArea.Palette));
+
+		_zoom.OnLook = null;
+		Assert.That((await RunAsync("microphone", "mode", "mute")).Succeeded, Is.True);
+	}
+
+	[Test]
+	public async Task The_watcher_polls_by_itself_and_recovers_from_errors()
+	{
+		_zoom.ReadError = new ZoomAutomationException("test");
+		await ElapseAsync(() => _watcher.Snapshot.Stale);
+		_zoom.ReadError = null;
+		_zoom.Reading = FakeZoom.InCall;
+		await ElapseAsync(() => _watcher.Snapshot.Status == ZoomStatus.InCall);
+
+		await _watcher.StopAsync();
+		Assert.ThrowsAsync<ZoomAutomationException>(() => _watcher.RefreshAsync(CancellationToken.None));
+	}
+
+	private async Task ElapseAsync(Func<bool> until)
+	{
+		for (var i = 0; i < 500 && !until(); i++)
+		{
+			_time.Advance(1);
+			await Task.Delay(5);
+		}
+
+		Assert.That(until(), Is.True);
+	}
+
+	private static string? StatusOf(CapabilityInvocationOutcome outcome)
+	{
+		Assert.That(outcome.Succeeded, Is.True, outcome.Error?.ToString());
+		return outcome.Data is { } data && System.Text.Json.JsonSerializer.SerializeToElement(data).EnumerateObject()
+			.Any(property => property.Name.Equals("accepted", StringComparison.OrdinalIgnoreCase)
+				&& property.Value.ValueKind == System.Text.Json.JsonValueKind.True)
+			? "accepted"
+			: "succeeded";
 	}
 
 	[Test]

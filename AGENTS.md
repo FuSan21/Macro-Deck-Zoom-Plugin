@@ -20,7 +20,7 @@ src/FuSan21.ZoomPlugin/
   Zoom/ZoomStateReader.cs       call and state rules, pure
   Zoom/ZoomWatcher.cs           the only owner of readings, polls and announces changes
   Zoom/ZoomController*.cs       multi-step operations the actions use
-  Zoom/Uia/                     COM UI Automation and Windows calls, nowhere else
+  Zoom/Uia/                     COM UI Automation and Windows calls, nowhere else; ShareClicker guards the one click
   icon-packs/                   built by scripts/build-icon-pack.py from assets/lucide
 tests/FuSan21.ZoomPlugin.Tests/  FakeZoom.cs is the scripted Zoom behind IZoomSurface
 ```
@@ -34,17 +34,14 @@ tests/FuSan21.ZoomPlugin.Tests/  FakeZoom.cs is the scripted Zoom behind IZoomSu
 - All readings go through `ZoomWatcher.RefreshAsync`, all presses through `ZoomController`, which keeps them apart:
   Zoom ignores a press that directly follows another one.
 - The mouse is used for "Stop share" only, because Zoom refuses every other input there. Keep every check before
-  the click in `UiaZoomSurface.ClickStopShare`.
+  the click in `ShareClicker`, and nothing slow between the last checks and the click.
 - No FlaUI, WinForms, WPF or `System.Windows.Automation`: they need the Windows Desktop runtime, which Macro Deck
   does not ship.
 - `macrodeck-plugin test` runs the real actions. Run it only while no Zoom meeting is open.
 
-Authoritative upstream documentation, in the
-[Macro Deck 3 repository](https://github.com/Macro-Deck-App/Macro-Deck-3/tree/main/docs/plugin-development):
-`sdk-reference.md` (every contract type), `plugin-hosting.md` (builder, registration modes, manifest,
-artifact, environment variables), `capability-parity.md` (what behaves differently out of process),
-`analyzers.md`, `conformance.md`, `testing-plugins.md`, `cli.md`. When a question is about SDK behaviour
-rather than this plugin's own code, look there rather than guessing.
+The SDK documentation is at <https://docs.macro-deck.app>: one page per capability under Features, and plugin hosting,
+manifest, conformance, analyzers and capability parity under Reference. When a question is about SDK behaviour rather
+than this plugin's own code, look there rather than guessing.
 
 ## Analyzers
 

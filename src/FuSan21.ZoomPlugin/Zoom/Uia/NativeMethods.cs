@@ -18,9 +18,16 @@ internal static unsafe partial class NativeMethods
 	private const uint RootAncestor = 2;
 	private const int SwapButton = 23;
 	private const uint InputMouse = 0;
+	private const int VirtualLeft = 76;
+	private const int VirtualTop = 77;
+	private const int VirtualWidth = 78;
+	private const int VirtualHeight = 79;
+
+	/// <summary>Move, absolute, over all monitors.</summary>
+	private const uint MoveOnVirtualDesktop = 0x0001 | 0x8000 | 0x4000;
 
 	/// <summary>Mouse buttons, Shift, Ctrl, Alt and the Windows keys.</summary>
-	private static readonly int[] _busyKeys = [0x01, 0x02, 0x04, 0x10, 0x11, 0x12, 0x5B, 0x5C];
+	private static readonly int[] _busyKeys = [0x01, 0x02, 0x04, 0x05, 0x06, 0x10, 0x11, 0x12, 0x5B, 0x5C];
 
 	public static void UseRealPixels() => SetThreadDpiAwarenessContext(PerMonitorAwareV2);
 
@@ -59,7 +66,7 @@ internal static unsafe partial class NativeMethods
 		return search.Found;
 	}
 
-	public static bool IsBusy() => Array.Exists(_busyKeys, key => (GetAsyncKeyState(key) & 0x8000) != 0);
+	public static bool IsInputHeld() => Array.Exists(_busyKeys, key => (GetAsyncKeyState(key) & 0x8000) != 0);
 
 	public static bool IsPointIn(NativePoint point, nint window)
 	{
@@ -74,12 +81,26 @@ internal static unsafe partial class NativeMethods
 		_ = PostMessageW(window, 0x0101, 0x1B, unchecked((nint)0xC0010001));
 	}
 
-	/// <summary>One click of the primary button at the cursor. False when Windows refused the input.</summary>
-	public static bool Click()
+	/// <summary>Moves to a point and clicks the primary button there, as one input. False when Windows refused it.</summary>
+	public static bool ClickAt(NativePoint point)
 	{
+		var (left, top) = (GetSystemMetrics(VirtualLeft), GetSystemMetrics(VirtualTop));
+		var (width, height) = (GetSystemMetrics(VirtualWidth), GetSystemMetrics(VirtualHeight));
+		if (width <= 1 || height <= 1)
+		{
+			return false;
+		}
+
 		var swapped = GetSystemMetrics(SwapButton) != 0;
 		Span<Input> inputs =
 		[
+			new Input
+			{
+				Type = InputMouse,
+				X = (int)Math.Round((point.X - left) * 65535.0 / (width - 1)),
+				Y = (int)Math.Round((point.Y - top) * 65535.0 / (height - 1)),
+				Flags = MoveOnVirtualDesktop,
+			},
 			new Input { Type = InputMouse, Flags = swapped ? 0x0008u : 0x0002u },
 			new Input { Type = InputMouse, Flags = swapped ? 0x0010u : 0x0004u },
 		];
@@ -148,6 +169,8 @@ internal static unsafe partial class NativeMethods
 	private struct Input
 	{
 		[FieldOffset(0)] public uint Type;
+		[FieldOffset(8)] public int X;
+		[FieldOffset(12)] public int Y;
 		[FieldOffset(20)] public uint Flags;
 	}
 

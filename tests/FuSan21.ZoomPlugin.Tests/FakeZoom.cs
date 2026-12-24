@@ -66,6 +66,9 @@ internal sealed class FakeZoom : IZoomSurface, IDisposable
 	/// <summary>What a press does. By default Zoom reacts like the real app.</summary>
 	public Func<string, PressOutcome>? OnPress { get; set; }
 
+	/// <summary>Runs before every look at a menu or prompt, to throw or to wait like a slow Zoom.</summary>
+	public Func<CancellationToken, Task>? OnLook { get; set; }
+
 	public bool Disposed { get; private set; }
 
 	private string? _lastMovable;
@@ -149,11 +152,20 @@ internal sealed class FakeZoom : IZoomSurface, IDisposable
 
 	public Task<bool> IsOpenAsync(ZoomArea area, CancellationToken cancellationToken) => Task.FromResult(Open.Contains(area));
 
-	public Task<bool> ExistsAsync(ZoomTarget target, CancellationToken cancellationToken) => Task.FromResult(Find(target) is not null);
-
-	public Task ClosePaletteAsync(CancellationToken cancellationToken)
+	public async Task<bool> ExistsAsync(ZoomTarget target, CancellationToken cancellationToken)
 	{
-		Open.Remove(ZoomArea.Palette);
+		if (OnLook is { } look)
+		{
+			await look(cancellationToken);
+		}
+
+		return Find(target) is not null;
+	}
+
+	public Task CloseAsync(ZoomArea area, CancellationToken cancellationToken)
+	{
+		cancellationToken.ThrowIfCancellationRequested();
+		Open.Remove(area);
 		return Task.CompletedTask;
 	}
 
@@ -206,14 +218,14 @@ internal sealed class FakeZoom : IZoomSurface, IDisposable
 	};
 }
 
-/// <summary>A clock on which every short wait passes at once, so confirmation limits need no real time.</summary>
+/// <summary>A clock on which every short wait passes at once. Longer ones pass when the test says so.</summary>
 internal sealed class SkippingTime : TimeProvider
 {
-	private readonly Lock _sync = new();
-	private DateTimeOffset _now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
-
-	/// <summary>Longer waits, such as the watcher's poll, never end, so a test controls every reading.</summary>
 	private static readonly TimeSpan _longestSkipped = TimeSpan.FromMilliseconds(500);
+
+	private readonly Lock _sync = new();
+	private readonly List<ManualTimer> _timers = [];
+	private DateTimeOffset _now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
 	public override DateTimeOffset GetUtcNow()
 	{
@@ -223,33 +235,68 @@ internal sealed class SkippingTime : TimeProvider
 		}
 	}
 
-	public void Advance(double seconds)
-	{
-		lock (_sync)
-		{
-			_now += TimeSpan.FromSeconds(seconds);
-		}
-	}
+	public void Advance(double seconds) => Advance(TimeSpan.FromSeconds(seconds));
 
 	public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
 	{
-		if (dueTime >= TimeSpan.Zero && dueTime <= _longestSkipped)
-		{
-			Advance(dueTime.TotalSeconds);
-			ThreadPool.QueueUserWorkItem(_ => callback(state));
-		}
-
-		return new NoTimer();
+		var timer = new ManualTimer(this, callback, state);
+		timer.Change(dueTime, period);
+		return timer;
 	}
 
-	private sealed class NoTimer : ITimer
+	private void Advance(TimeSpan time)
 	{
-		public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+		List<ManualTimer> due;
+		lock (_sync)
+		{
+			_now += time;
+			due = _timers.FindAll(timer => timer.DueAt <= _now);
+			_timers.RemoveAll(due.Contains);
+		}
+
+		due.ForEach(timer => timer.Fire());
+	}
+
+	private sealed class ManualTimer(SkippingTime clock, TimerCallback callback, object? state) : ITimer
+	{
+		public DateTimeOffset DueAt { get; private set; }
+
+		public void Fire() => ThreadPool.QueueUserWorkItem(_ => callback(state));
+
+		public bool Change(TimeSpan dueTime, TimeSpan period)
+		{
+			lock (clock._sync)
+			{
+				clock._timers.Remove(this);
+				if (dueTime < TimeSpan.Zero)
+				{
+					return true;
+				}
+
+				DueAt = clock._now + dueTime;
+				clock._timers.Add(this);
+			}
+
+			if (dueTime <= _longestSkipped)
+			{
+				clock.Advance(dueTime);
+			}
+
+			return true;
+		}
 
 		public void Dispose()
 		{
+			lock (clock._sync)
+			{
+				clock._timers.Remove(this);
+			}
 		}
 
-		public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+		public ValueTask DisposeAsync()
+		{
+			Dispose();
+			return ValueTask.CompletedTask;
+		}
 	}
 }

@@ -352,4 +352,7 @@
   <data name="Errors.ZoomShowsMessage" xml:space="preserve">
     <value>Zoom shows a message about this. You may need the host's permission. Continue in Zoom.</value>
   </data>
+  <data name="Errors.HostListOpen" xml:space="preserve">
+    <value>Zoom is asking who the new host is. Cancel that in Zoom first, then try again.</value>
+  </data>
 </root>

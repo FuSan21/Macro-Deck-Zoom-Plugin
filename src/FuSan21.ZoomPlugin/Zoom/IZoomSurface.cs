@@ -57,8 +57,8 @@ public interface IZoomSurface
 
 	Task<bool> ExistsAsync(ZoomTarget target, CancellationToken cancellationToken);
 
-	/// <summary>Closes the reactions palette without a choice. Zoom's own button does not close it.</summary>
-	Task ClosePaletteAsync(CancellationToken cancellationToken);
+	/// <summary>Closes an open menu without a choice. Zoom's own buttons do not always close them.</summary>
+	Task CloseAsync(ZoomArea area, CancellationToken cancellationToken);
 
 	/// <summary>Clicks Zoom's "Stop share" button with the mouse, the only input it accepts.</summary>
 	Task<StopShareOutcome> ClickStopShareAsync(CancellationToken cancellationToken);

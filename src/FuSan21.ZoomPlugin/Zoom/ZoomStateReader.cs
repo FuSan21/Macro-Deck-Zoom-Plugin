@@ -48,6 +48,7 @@ public static class ZoomStateReader
 				Stale = true,
 				UnreadableSince = since,
 				LastRecording = previous.LastRecording,
+				MarkerMayBeLost = MarkerMayBeLost(previous),
 			};
 	}
 
@@ -55,20 +56,15 @@ public static class ZoomStateReader
 		ZoomSnapshot previous, CallRecord call, ZoomReading reading, DateTimeOffset now, List<CallTransition> transitions)
 	{
 		var sameMeeting = reading.MeetingProcessId == call.ProcessId;
-		if (reading.ToolbarFailed)
+		if (reading.ToolbarFailed || (sameMeeting && reading is { LeavePromptOpen: true, ToolbarPresent: false }))
 		{
-			return (Unreadable(previous with { GoneSince = null }, now), transitions);
+			return (Unreadable(previous with { HiddenSince = null, GoneSince = null }, now), transitions);
 		}
 
 		previous = previous with { UnreadableSince = null };
 		if (sameMeeting && reading.ToolbarPresent && reading.Window != MeetingWindow.None)
 		{
 			return (InCall(previous, reading, call) with { UnrecognisedSince = UnrecognisedSince(previous, reading, now) }, transitions);
-		}
-
-		if (sameMeeting && reading.LeavePromptOpen)
-		{
-			return (previous with { Stale = true, HiddenSince = null, GoneSince = null }, transitions);
 		}
 
 		if (sameMeeting && reading.Window != MeetingWindow.None)
@@ -82,8 +78,15 @@ public static class ZoomStateReader
 					Call = call,
 					HiddenSince = hiddenSince,
 					LastRecording = previous.LastRecording,
+					MarkerMayBeLost = MarkerMayBeLost(previous),
 				}
 				: previous with { Stale = true, HiddenSince = hiddenSince, GoneSince = null }, transitions);
+		}
+
+		if (sameMeeting && reading.ToolbarPresent && previous.Sharing == true)
+		{
+			// All of Zoom's windows can be hidden while the user shares.
+			return (previous with { Stale = true, HiddenSince = null, GoneSince = null }, transitions);
 		}
 
 		var goneSince = previous.GoneSince ?? now;
@@ -104,7 +107,7 @@ public static class ZoomStateReader
 			return new ZoomSnapshot { Observed = true, Status = ZoomStatus.NotRunning };
 		}
 
-		if (reading.ToolbarFailed)
+		if (reading.ToolbarFailed || reading is { LeavePromptOpen: true, ToolbarPresent: false })
 		{
 			// Nothing was learned. Staying unobserved keeps a call found next from looking like a join.
 			return Unreadable(previous, now);
@@ -120,7 +123,9 @@ public static class ZoomStateReader
 				transitions.Add(new CallTransition.Started());
 			}
 
-			return InCall(previous with { LastRecording = null, HandRaised = null, Feedback = null, MarkerMayBeLost = false }, reading, new CallRecord(processId, joined ? now : null)) with
+			// In a call found late, a hand can be up although its marker was lost earlier.
+			var fresh = new ZoomSnapshot { MarkerMayBeLost = !joined };
+			return InCall(fresh, reading, new CallRecord(processId, joined ? now : null)) with
 			{
 				UnrecognisedSince = UnrecognisedSince(previous, reading, now),
 			};
@@ -144,6 +149,9 @@ public static class ZoomStateReader
 	private static DateTimeOffset? UnrecognisedSince(ZoomSnapshot previous, ZoomReading reading, DateTimeOffset now) =>
 		reading is { Muted: null, VideoOn: null } ? previous.UnrecognisedSince ?? now : null;
 
+	private static bool MarkerMayBeLost(ZoomSnapshot previous) =>
+		previous.MarkerMayBeLost || previous.HandRaised == true || previous.Feedback is not (null or ZoomFeedback.None);
+
 	private static ZoomSnapshot InCall(ZoomSnapshot previous, ZoomReading reading, CallRecord call)
 	{
 		var tile = reading.OwnTile;
@@ -153,10 +161,9 @@ public static class ZoomStateReader
 			: previous.LastRecording ?? (tile is not null || call.StartedAt is not null ? false : null));
 
 		var marker = reading.OwnMarker;
-		var somethingOn = previous.HandRaised == true || previous.Feedback is not (null or ZoomFeedback.None);
 		var markerMayBeLost = tile is null
 			&& marker is null or { HandRaised: false, Feedback: ZoomFeedback.None }
-			&& (previous.MarkerMayBeLost || (marker is null && somethingOn));
+			&& (previous.MarkerMayBeLost || (marker is null && MarkerMayBeLost(previous)));
 		if (markerMayBeLost)
 		{
 			marker = null;

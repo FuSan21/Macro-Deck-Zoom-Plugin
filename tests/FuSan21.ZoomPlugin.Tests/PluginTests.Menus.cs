@@ -91,7 +91,7 @@ public sealed partial class PluginTests
 	{
 		await JoinAsync();
 
-		AssertWorked(await RunAsync("reaction", "reaction", "thumbs-up"));
+		Assert.That(StatusOf(await RunAsync("reaction", "reaction", "thumbs-up")), Is.EqualTo("succeeded"));
 		Assert.That(_zoom.PressLog, Is.EqualTo("Ctrl+Shift+Y > Alt+Shift+5"));
 	}
 
@@ -120,7 +120,7 @@ public sealed partial class PluginTests
 		await JoinAsync();
 		_zoom.Reading = _zoom.Reading with { VideoOn = true };
 
-		AssertWorked(await RunAsync("reaction-effect", "effect", "rocket"));
+		Assert.That(StatusOf(await RunAsync("reaction-effect", "effect", "rocket")), Is.EqualTo("accepted"));
 	}
 
 	[TestCase("chat-panel")]
@@ -183,6 +183,17 @@ public sealed partial class PluginTests
 		Assert.That(_zoom.Tile.Recording, Is.False);
 	}
 
+	[Test]
+	public async Task A_recording_menu_without_stop_is_closed_again()
+	{
+		await JoinAsync();
+		_zoom.Tile = _zoom.Tile with { Recording = true };
+		_zoom.OnLook = _ => Task.FromException(new ZoomAutomationException("unreadable"));
+
+		AssertFailed(await RunAsync("recording", "mode", "stop"), ActionErrorCodes.Unavailable);
+		Assert.That(_zoom.Open, Does.Not.Contain(ZoomArea.RecordingMenu));
+	}
+
 	[TestCase("toggle")]
 	[TestCase("start")]
 	[TestCase("stop")]
@@ -206,7 +217,7 @@ public sealed partial class PluginTests
 		await JoinAsync();
 		_zoom.ShowsOwnTile = ownTile;
 
-		AssertWorked(await RunAsync("screen-share", "mode", "toggle"));
+		Assert.That(StatusOf(await RunAsync("screen-share", "mode", "toggle")), Is.EqualTo("accepted"));
 		Assert.That(_zoom.Open, Does.Contain(ZoomArea.SharePicker));
 	}
 

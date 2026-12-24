@@ -3,6 +3,13 @@
 Control Zoom meetings from [Macro Deck 3](https://macro-deck.app): microphone, camera, screen share, recording,
 raised hand, chat, participants, reactions and leaving. Buttons show the real state of the meeting.
 
+<a href="https://macro-deck.app/store/com.fusan21.zoom">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://assets.macro-deck.app/branding/Open%20in%20the%20Macro%20Deck%20Store%20Badge%20Dark.png">
+    <img alt="Open in the Macro Deck Store" src="https://assets.macro-deck.app/branding/Open%20in%20the%20Macro%20Deck%20Store%20Badge%20Light.png" height="56">
+  </picture>
+</a>
+
 This is an independent plugin. It is not made, endorsed or supported by Zoom.
 
 ## Requirements
@@ -61,12 +68,16 @@ while you were already in the meeting.
   minimize button is fine, because its small floating window keeps them.
 - If you leave as the host while others stay, Zoom asks who the new host is. *Leave* lets you choose there; *Leave and let
   Zoom pick the host* accepts the person Zoom has selected.
-- If a recording is paused and Zoom no longer shows its Record button, the recording state is unavailable.
+- A paused recording counts as recording, so *Stop* still ends it.
+- If the plugin starts while you are already in a meeting, some states can stay unavailable until Zoom shows them.
+
+Not tested: cloud recording (only recording to this computer was), someone else recording, breakout rooms, waiting rooms,
+the host ending the meeting for you, Zoom in other languages, and sharing on a second monitor with another scaling.
 
 ## Privacy
 
-The plugin reads the labels of Zoom's buttons and of your own video tile on this computer, through the Windows
-accessibility interface. Its only connection is to Macro Deck itself. Names, meeting titles and chat messages are not
+The plugin reads the labels of Zoom's buttons and video tiles on this computer, through the Windows accessibility
+interface. It looks through the tiles to find your own, and drops the labels of other people right away. Its only connection is to Macro Deck itself. Names, meeting titles and chat messages are not
 stored, logged or sent to Macro Deck.
 
 ## Development

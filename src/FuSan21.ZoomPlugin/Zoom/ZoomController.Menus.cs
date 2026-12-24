@@ -218,28 +218,34 @@ public sealed partial class ZoomController
 	private async Task<ActionResult> InPaletteAsync(Func<Task<(bool Pressed, ActionResult Result)>> step, CancellationToken stop)
 	{
 		var surface = watcher.Surface;
-		var opened = false;
-		if (!await surface.IsOpenAsync(ZoomArea.Palette, stop).ConfigureAwait(false))
+		if (await surface.IsOpenAsync(ZoomArea.Palette, stop).ConfigureAwait(false))
+		{
+			return (await step().ConfigureAwait(false)).Result;
+		}
+
+		var pressed = false;
+		try
 		{
 			if (PressProblem(await PressMovableAsync(_react, stop).ConfigureAwait(false)) is { } failure)
 			{
 				return failure;
 			}
 
-			opened = true;
 			if (!await WaitAsync(() => surface.ExistsAsync(_paletteReady, stop), _promptLimit, stop).ConfigureAwait(false))
 			{
 				return ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.ButtonNotFound());
 			}
-		}
 
-		var (pressed, result) = await step().ConfigureAwait(false);
-		if (opened && !pressed)
+			(pressed, var result) = await step().ConfigureAwait(false);
+			return result;
+		}
+		finally
 		{
-			await surface.ClosePaletteAsync(stop).ConfigureAwait(false);
+			if (!pressed)
+			{
+				await CloseAsync(ZoomArea.Palette).ConfigureAwait(false);
+			}
 		}
-
-		return result;
 	}
 
 	// The emoji keep their accelerators in every language.
@@ -248,7 +254,13 @@ public sealed partial class ZoomController
 	private async Task<ActionResult?> StopRecordingAsync(CancellationToken stop)
 	{
 		var surface = watcher.Surface;
-		if (!await surface.IsOpenAsync(ZoomArea.RecordingMenu, stop).ConfigureAwait(false))
+		if (await surface.IsOpenAsync(ZoomArea.RecordingMenu, stop).ConfigureAwait(false))
+		{
+			return await PressStopAsync().ConfigureAwait(false);
+		}
+
+		var stopped = false;
+		try
 		{
 			var pressed = await PressAsync(_recordWhileOn, stop).ConfigureAwait(false);
 			if (pressed == PressOutcome.NotFound)
@@ -256,15 +268,22 @@ public sealed partial class ZoomController
 				pressed = await PressMoreAsync(_record.MoreEntry, stop).ConfigureAwait(false);
 			}
 
-			if (PressProblem(pressed) is { } failure)
+			var failure = PressProblem(pressed) ?? await PressStopAsync().ConfigureAwait(false);
+			stopped = failure is null;
+			return failure;
+		}
+		finally
+		{
+			if (!stopped)
 			{
-				return failure;
+				await CloseAsync(ZoomArea.RecordingMenu).ConfigureAwait(false);
 			}
 		}
 
-		return await WaitAsync(() => surface.ExistsAsync(_stopRecording, stop), _promptLimit, stop).ConfigureAwait(false)
-			? PressProblem(await PressAsync(_stopRecording, stop).ConfigureAwait(false))
-			: ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.StopRecordingNotOffered());
+		async Task<ActionResult?> PressStopAsync() =>
+			await WaitAsync(() => surface.ExistsAsync(_stopRecording, stop), _promptLimit, stop).ConfigureAwait(false)
+				? PressProblem(await PressAsync(_stopRecording, stop).ConfigureAwait(false))
+				: ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.StopRecordingNotOffered());
 	}
 
 	private async Task<ActionResult> StopShareAsync(ZoomSwitch control, CancellationToken stop)
@@ -313,18 +332,28 @@ public sealed partial class ZoomController
 		}
 
 		// Zoom builds the menu the first time it opens in a meeting.
-		pressed = await PressAsync(_more, stop).ConfigureAwait(false);
-		if (pressed is not (PressOutcome.Pressed or PressOutcome.Uncertain))
+		pressed = PressOutcome.NotFound;
+		try
 		{
+			var opened = await PressAsync(_more, stop).ConfigureAwait(false);
+			if (opened is not (PressOutcome.Pressed or PressOutcome.Uncertain))
+			{
+				return opened;
+			}
+
+			if (await WaitAsync(() => surface.ExistsAsync(target, stop), _promptLimit, stop).ConfigureAwait(false))
+			{
+				pressed = await PressAsync(target, stop).ConfigureAwait(false);
+			}
+
 			return pressed;
 		}
-
-		if (await WaitAsync(() => surface.ExistsAsync(target, stop), _promptLimit, stop).ConfigureAwait(false))
+		finally
 		{
-			return await PressAsync(target, stop).ConfigureAwait(false);
+			if (pressed is not (PressOutcome.Pressed or PressOutcome.Uncertain))
+			{
+				await CloseAsync(ZoomArea.More).ConfigureAwait(false);
+			}
 		}
-
-		await PressAsync(_more, stop).ConfigureAwait(false);
-		return PressOutcome.NotFound;
 	}
 }

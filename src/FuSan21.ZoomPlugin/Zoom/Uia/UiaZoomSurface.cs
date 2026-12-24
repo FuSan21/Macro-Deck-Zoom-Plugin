@@ -50,10 +50,10 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 	public Task<bool> IsOpenAsync(ZoomArea area, CancellationToken cancellationToken) =>
 		RunAsync(() => WindowsOf(area).Count > 0, cancellationToken);
 
-	public Task ClosePaletteAsync(CancellationToken cancellationToken) => RunAsync(
+	public Task CloseAsync(ZoomArea area, CancellationToken cancellationToken) => RunAsync(
 		() =>
 		{
-			WindowsOf(ZoomArea.Palette).ForEach(palette => NativeMethods.SendEscape(palette.Handle));
+			WindowsOf(area).FindAll(window => window.Visible).ForEach(window => NativeMethods.SendEscape(window.Handle));
 			return true;
 		}, cancellationToken);
 
@@ -74,10 +74,9 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 		}
 	}
 
-	// Timeouts and refusals do not surface as COMException.
+	// .NET turns COM errors into many exception types, so only a cancellation is not one of them.
 	private static bool IsAutomationError(Exception exception) =>
-		exception is COMException or TimeoutException or InvalidOperationException or NotImplementedException
-			or UnauthorizedAccessException or InvalidCastException;
+		exception is not (OperationCanceledException or ZoomAutomationException);
 
 	private ZoomReading Read(int? followedProcessId)
 	{
@@ -92,7 +91,9 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 		var meetings = windows.Where(IsMeetingWindow).ToList();
 		_meetingProcessId = meetings.Exists(window => window.ProcessId == followedProcessId)
 			? followedProcessId
-			: meetings.FirstOrDefault()?.ProcessId;
+			: meetings.FirstOrDefault()?.ProcessId
+				// While sharing Zoom can hide every window of a call that goes on.
+				?? (followedProcessId is { } followed && processIds.Contains(followed) ? followed : null);
 		var reading = new ZoomReading { ZoomRunning = true, ProcessIds = processIds, MeetingProcessId = _meetingProcessId };
 		if (_meetingProcessId is not { } processId)
 		{
@@ -102,9 +103,9 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 		var own = windows.Where(window => window.ProcessId == processId).ToList();
 		reading = reading with
 		{
-			Window = meetings.Exists(window => window.ProcessId == processId && !window.Minimised)
-				? MeetingWindow.Visible
-				: MeetingWindow.Minimised,
+			Window = meetings.Exists(window => window.ProcessId == processId && !window.Minimised) ? MeetingWindow.Visible
+				: meetings.Exists(window => window.ProcessId == processId) ? MeetingWindow.Minimised
+				: MeetingWindow.None,
 			LeavePromptOpen = own.Exists(window => window is { ClassName: LeavePromptClass, Visible: true }),
 			SharingToolbarVisible = own.Exists(window => window is { ClassName: SharingClass, Visible: true }),
 		};
@@ -289,17 +290,26 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 		{
 			var found = false;
 			var result = default(T);
-			Visit(window, element =>
+			try
 			{
-				if (!_pressable.Contains(element.CachedControlType) || !Matches(target, element.CachedName))
+				Visit(window, element =>
 				{
-					return false;
-				}
+					if (!_pressable.Contains(element.CachedControlType) || !Matches(target, element.CachedName))
+					{
+						return false;
+					}
 
-				found = true;
-				result = use(element);
-				return true;
-			});
+					found = true;
+					result = use(element);
+					return true;
+				});
+			}
+			catch (Exception exception) when (!found && IsAutomationError(exception) && !NativeMethods.IsWindow(window.Handle))
+			{
+				// A menu or prompt that closes while it is read has no controls any more.
+				continue;
+			}
+
 			if (found)
 			{
 				return result!;
@@ -361,78 +371,29 @@ public sealed class UiaZoomSurface : IZoomSurface, IDisposable
 
 	private StopShareOutcome ClickStopShare()
 	{
-		if (NativeMethods.IsBusy())
-		{
-			return StopShareOutcome.UserBusy;
-		}
-
 		var toolbars = _meetingProcessId is { } processId
 			? NativeMethods.WindowsOf(new HashSet<int> { processId }).Where(window => window is { ClassName: SharingClass, Visible: true }).ToList()
 			: [];
-		if (toolbars is not [var toolbar] || StopButton(toolbar) is not { } button)
-		{
-			return StopShareOutcome.ToolbarHidden;
-		}
-
-		if (!NativeMethods.GetCursorPos(out var before))
-		{
-			return StopShareOutcome.InputRefused;
-		}
-
-		var target = new NativePoint { X = (button.left + button.right) / 2, Y = (button.top + button.bottom) / 2 };
-		try
-		{
-			if (!NativeMethods.SetCursorPos(target.X, target.Y)
-				|| !NativeMethods.GetCursorPos(out var moved) || moved.X != target.X || moved.Y != target.Y)
-			{
-				return StopShareOutcome.InputRefused;
-			}
-
-			// The toolbar slides and other windows can cover it, so everything is checked again at the cursor.
-			if (StopButton(toolbar) is not { } again
-				|| target.X < again.left || target.X >= again.right || target.Y < again.top || target.Y >= again.bottom
-				|| !NativeMethods.IsPointIn(target, toolbar.Handle))
-			{
-				return StopShareOutcome.Covered;
-			}
-
-			if (NativeMethods.IsBusy())
-			{
-				return StopShareOutcome.UserBusy;
-			}
-
-			if (!NativeMethods.Click())
-			{
-				return StopShareOutcome.InputRefused;
-			}
-
-			// Zoom reads the cursor position when it handles the click.
-			Thread.Sleep(60);
-			return StopShareOutcome.Clicked;
-		}
-		finally
-		{
-			if (NativeMethods.GetCursorPos(out var now) && now.X == target.X && now.Y == target.Y)
-			{
-				NativeMethods.SetCursorPos(before.X, before.Y);
-			}
-		}
+		return toolbars is [var toolbar]
+			? ShareClicker.Click(new Mouse(), toolbar.Handle, () => StopButton(toolbar), () => Thread.Sleep(60))
+			: StopShareOutcome.ToolbarHidden;
 	}
 
 	/// <summary>The rectangle of the only "Stop share" button, or null when it is missing, empty or ambiguous.</summary>
-	private tagRECT? StopButton(ZoomWindow toolbar)
+	private ScreenRectangle? StopButton(ZoomWindow toolbar)
 	{
-		var found = new List<tagRECT>();
+		var found = new List<ScreenRectangle>();
 		Visit(toolbar, element =>
 		{
 			if (_pressable.Contains(element.CachedControlType) && ZoomLabels.HasToken(element.CachedName, ZoomTokens.Share))
 			{
-				found.Add(element.CurrentBoundingRectangle);
+				var bounds = element.CurrentBoundingRectangle;
+				found.Add(new ScreenRectangle(bounds.left, bounds.top, bounds.right, bounds.bottom));
 			}
 
 			return false;
 		});
-		return found is [var only] && only.right > only.left && only.bottom > only.top ? only : null;
+		return found is [var only] && only.Right > only.Left && only.Bottom > only.Top ? only : null;
 	}
 
 	/// <summary>Walks a window's elements in tree order until the visitor returns true.</summary>

@@ -91,14 +91,18 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 				}
 			}
 
-			var answer = choice == LeaveChoice.EndForAll ? _endForAll : _leaveMeeting;
+			// The list of new hosts is a step of leaving, but not of ending the meeting.
+			var ending = choice == LeaveChoice.EndForAll;
+			var answer = ending ? _endForAll : _leaveMeeting;
 			if (!await WaitAsync(async () => await surface.ExistsAsync(answer, token).ConfigureAwait(false)
-				|| await surface.ExistsAsync(_assignAndLeave, token).ConfigureAwait(false), _promptLimit, token).ConfigureAwait(false))
+				|| (!ending && await surface.ExistsAsync(_assignAndLeave, token).ConfigureAwait(false)), _promptLimit, token).ConfigureAwait(false))
 			{
 				// The prompt stays open, so the user can still choose.
-				return choice == LeaveChoice.EndForAll && await surface.ExistsAsync(_leaveMeeting, token).ConfigureAwait(false)
+				return ending && await surface.ExistsAsync(_leaveMeeting, token).ConfigureAwait(false)
 					? ActionResult.Failed(ActionErrorCodes.PermissionDenied, Strings.Errors.NotHost())
-					: ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.PromptNotRecognised());
+					: ending && await surface.ExistsAsync(_assignAndLeave, token).ConfigureAwait(false)
+						? ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.HostListOpen())
+						: ActionResult.Failed(ActionErrorCodes.Unavailable, Strings.Errors.PromptNotRecognised());
 			}
 
 			if (await surface.ExistsAsync(answer, token).ConfigureAwait(false)
@@ -176,23 +180,13 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 			? ActionResult.Failed(ActionErrorCodes.ProviderRejected, Strings.Errors.ZoomShowsMessage())
 			: otherwise;
 
-	private async Task<bool> SeesAsync(Func<ZoomSnapshot, bool> expected, CancellationToken cancellationToken)
-	{
-		try
-		{
-			return expected(await watcher.RefreshAsync(cancellationToken).ConfigureAwait(false));
-		}
-		catch (ZoomAutomationException)
-		{
-			// Zoom rebuilds its controls after a press; the next look decides.
-			return false;
-		}
-	}
+	private async Task<bool> SeesAsync(Func<ZoomSnapshot, bool> expected, CancellationToken cancellationToken) =>
+		expected(await watcher.RefreshAsync(cancellationToken).ConfigureAwait(false));
 
 	private async Task<bool> WaitAsync(Func<Task<bool>> condition, TimeSpan limit, CancellationToken cancellationToken)
 	{
 		var deadline = time.GetUtcNow() + limit;
-		while (!await condition().ConfigureAwait(false))
+		while (!await IsTrueAsync().ConfigureAwait(false))
 		{
 			if (time.GetUtcNow() >= deadline)
 			{
@@ -203,12 +197,39 @@ public sealed partial class ZoomController(ZoomWatcher watcher, TimeProvider tim
 		}
 
 		return true;
+
+		async Task<bool> IsTrueAsync()
+		{
+			try
+			{
+				return await condition().ConfigureAwait(false);
+			}
+			catch (ZoomAutomationException)
+			{
+				// Zoom rebuilds its windows after a press; the next look decides.
+				return false;
+			}
+		}
+	}
+
+	/// <summary>Closes a menu this action opened, also after a failure or cancellation.</summary>
+	private async Task CloseAsync(ZoomArea area)
+	{
+		using var limit = new CancellationTokenSource(_promptLimit, time);
+		try
+		{
+			await watcher.Surface.CloseAsync(area, limit.Token).ConfigureAwait(false);
+		}
+		catch (Exception exception) when (exception is ZoomAutomationException or OperationCanceledException)
+		{
+			// Only tidying up: the result of the action matters more.
+		}
 	}
 
 	private async Task<ActionResult> RunAsync(Func<CancellationToken, Task<ActionResult>> action, CancellationToken cancellationToken)
 	{
-		using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-		limit.CancelAfter(_actionLimit);
+		using var timer = new CancellationTokenSource(_actionLimit, time);
+		using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
 		try
 		{
 			await _turn.WaitAsync(limit.Token).ConfigureAwait(false);

@@ -51,6 +51,9 @@ public sealed class ZoomWatcher : IAsyncDisposable
 
 			// The call record is kept: after a reconnect the user may still be in the same call.
 			_firstReading = true;
+			Snapshot = Snapshot.Call is null
+				? ZoomSnapshot.Initial
+				: Snapshot with { Stale = true, HiddenSince = null, GoneSince = null, UnreadableSince = null };
 			var session = new Session(_createSurface(), context);
 			_session = session;
 			session.Loops = Task.WhenAll(PollAsync(session), AnnounceAsync(session));
@@ -140,13 +143,18 @@ public sealed class ZoomWatcher : IAsyncDisposable
 		}
 
 		await session.Stopping.CancelAsync().ConfigureAwait(false);
-		await session.Loops.ConfigureAwait(false);
-
-		await _gate.WaitAsync().ConfigureAwait(false);
-		_session = null;
-		_gate.Release();
-		(session.Surface as IDisposable)?.Dispose();
-		session.Stopping.Dispose();
+		try
+		{
+			await session.Loops.ConfigureAwait(false);
+		}
+		finally
+		{
+			await _gate.WaitAsync().ConfigureAwait(false);
+			_session = null;
+			_gate.Release();
+			(session.Surface as IDisposable)?.Dispose();
+			session.Stopping.Dispose();
+		}
 	}
 
 	private async Task PollAsync(Session session)
@@ -196,30 +204,41 @@ public sealed class ZoomWatcher : IAsyncDisposable
 		{
 			await foreach (var _ in session.Changes.Reader.ReadAllAsync(stopping).ConfigureAwait(false))
 			{
-				try
-				{
-					var snapshot = Snapshot;
-					Changed?.Invoke();
-					foreach (var action in ActionIcons.Changed(announced, snapshot))
-					{
-						await session.Context.Widgets.InvalidateIconAsync(action, stopping).ConfigureAwait(false);
-					}
+				var snapshot = Snapshot;
+				var icons = ActionIcons.Changed(announced, snapshot).ToList();
+				announced = snapshot;
 
-					announced = snapshot;
-					await session.Context.Variables.RequestDefinitionRefreshAsync(ZoomVariables.Ids, stopping).ConfigureAwait(false);
-					failures.RecordSuccess();
-				}
-				catch (Exception exception) when (exception is not OperationCanceledException)
+				// One of them failing must not keep the others from being told.
+				await TryAsync(() =>
 				{
-					if (failures.RecordFailure(exception.Message).Kind != FailureEpisodeSignalKind.Quiet)
-					{
-						_logger.Warning(exception, "Macro Deck did not take the change notification.");
-					}
+					Changed?.Invoke();
+					return Task.CompletedTask;
+				}).ConfigureAwait(false);
+				await TryAsync(() => session.Context.Variables.RequestDefinitionRefreshAsync(ZoomVariables.Ids, stopping)).ConfigureAwait(false);
+				foreach (var action in icons)
+				{
+					await TryAsync(() => session.Context.Widgets.InvalidateIconAsync(action, stopping)).ConfigureAwait(false);
 				}
 			}
 		}
 		catch (OperationCanceledException) when (stopping.IsCancellationRequested)
 		{
+		}
+
+		async Task TryAsync(Func<Task> notify)
+		{
+			try
+			{
+				await notify().ConfigureAwait(false);
+				failures.RecordSuccess();
+			}
+			catch (Exception exception) when (exception is not OperationCanceledException)
+			{
+				if (failures.RecordFailure(exception.Message).Kind != FailureEpisodeSignalKind.Quiet)
+				{
+					_logger.Warning(exception, "A change in Zoom could not be announced.");
+				}
+			}
 		}
 	}
 

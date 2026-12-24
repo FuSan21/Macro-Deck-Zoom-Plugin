@@ -273,12 +273,55 @@ public sealed class ZoomStateReaderTests
 	public void In_speaker_view_the_marker_tells_hand_and_feedback()
 	{
 		var speakerView = _inCall with { OwnTile = null, OwnMarker = OwnMarker.Nothing };
+		See(_idle);
 		See(speakerView);
 		Assert.That((_snapshot.HandRaised, _snapshot.Feedback), Is.EqualTo(((bool?)false, (ZoomFeedback?)ZoomFeedback.None)));
 		See(speakerView with { OwnMarker = new OwnMarker(true, ZoomFeedback.None) });
 		Assert.That(_snapshot.HandRaised, Is.True);
 		See(speakerView);
 		Assert.That(_snapshot.HandRaised, Is.False);
+	}
+
+	[Test]
+	public void A_lost_marker_stays_unknown_after_the_controls_were_hidden()
+	{
+		var speakerView = _inCall with { OwnTile = null, OwnMarker = OwnMarker.Nothing };
+		See(_idle);
+		See(speakerView with { OwnMarker = new OwnMarker(true, ZoomFeedback.None) });
+		See(speakerView with { OwnMarker = null });
+		See(_minimised, 10);
+		See(_minimised, 10);
+		See(speakerView);
+
+		Assert.That(_snapshot.HandRaised, Is.Null);
+	}
+
+	[Test]
+	public void In_a_call_found_late_a_missing_marker_proves_nothing()
+	{
+		See(_inCall with { OwnTile = null, OwnMarker = OwnMarker.Nothing });
+		Assert.That(_snapshot.HandRaised, Is.Null);
+	}
+
+	[Test]
+	public void A_share_with_all_windows_hidden_is_still_a_call()
+	{
+		See(_idle);
+		See(_inCall with { SharingToolbarVisible = true });
+		See(_inCall with { Window = MeetingWindow.None, OwnTile = null });
+		See(_inCall with { Window = MeetingWindow.None, OwnTile = null }, 10);
+
+		Assert.That(_transitions, Has.Count.EqualTo(1));
+		Assert.That(_snapshot.Status, Is.EqualTo(ZoomStatus.InCall));
+	}
+
+	[Test]
+	public void A_leave_prompt_found_at_startup_is_not_a_reason_to_report_a_join()
+	{
+		See(_unreadable with { LeavePromptOpen = true });
+		See(_inCall);
+
+		Assert.That(_transitions, Is.Empty);
 	}
 
 	[Test]
