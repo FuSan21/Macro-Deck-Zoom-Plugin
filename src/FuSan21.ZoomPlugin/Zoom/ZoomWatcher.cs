@@ -82,7 +82,13 @@ public sealed class ZoomWatcher : IAsyncDisposable
 			}
 			catch (ZoomAutomationException)
 			{
-				Snapshot = Snapshot with { Stale = true };
+				var before = Snapshot;
+				Snapshot = ZoomStateReader.Unreadable(before, _time.GetUtcNow());
+				if (Snapshot != before)
+				{
+					session.Changes.Writer.TryWrite(true);
+				}
+
 				throw;
 			}
 

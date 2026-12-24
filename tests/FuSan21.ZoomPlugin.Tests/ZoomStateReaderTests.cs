@@ -135,7 +135,8 @@ public sealed class ZoomStateReaderTests
 	{
 		See(_idle);
 		See(_inCall);
-		See(_failed, 300);
+		See(_failed, 30);
+		See(_failed, 59);
 
 		Assert.Multiple(() =>
 		{
@@ -143,6 +144,30 @@ public sealed class ZoomStateReaderTests
 			Assert.That(_snapshot.Status, Is.EqualTo(ZoomStatus.InCall));
 			Assert.That(_snapshot.Muted, Is.True);
 			Assert.That(_snapshot.Stale, Is.True);
+		});
+	}
+
+	[Test]
+	public void Values_unreadable_for_a_minute_become_unknown_but_the_call_goes_on()
+	{
+		See(_idle);
+		See(_inCall);
+		var call = _snapshot.Call;
+		See(_failed);
+		See(_failed, 60);
+		Assert.Multiple(() =>
+		{
+			Assert.That(_snapshot.Status, Is.EqualTo(ZoomStatus.ControlsHidden));
+			Assert.That(_snapshot.Muted, Is.Null);
+		});
+
+		See(_inCall);
+		See(_failed, 30);
+		Assert.Multiple(() =>
+		{
+			Assert.That(_snapshot.Muted, Is.True);
+			Assert.That(_snapshot.Call, Is.EqualTo(call));
+			Assert.That(_transitions, Has.Count.EqualTo(1));
 		});
 	}
 

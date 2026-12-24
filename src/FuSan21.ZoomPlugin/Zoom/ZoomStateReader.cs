@@ -6,6 +6,9 @@ public static class ZoomStateReader
 	/// <summary>How long hidden controls are held back before they are reported.</summary>
 	public static readonly TimeSpan HiddenHoldBack = TimeSpan.FromSeconds(5);
 
+	/// <summary>How long values are kept while Zoom cannot be read. The Teams plugin uses the same limit.</summary>
+	public static readonly TimeSpan UnreadableLimit = TimeSpan.FromSeconds(60);
+
 	/// <summary>How long a call must be invisible before it counts as ended.</summary>
 	public static readonly TimeSpan EndConfirmation = TimeSpan.FromSeconds(1.5);
 
@@ -31,15 +34,32 @@ public static class ZoomStateReader
 		return (WithoutCall(previous, reading, now, transitions), transitions);
 	}
 
+	/// <summary>Keeps a call through a failed reading, but gives up its values once they are too old to trust.</summary>
+	public static ZoomSnapshot Unreadable(ZoomSnapshot previous, DateTimeOffset now)
+	{
+		var since = previous.UnreadableSince ?? now;
+		return previous.Call is null || now - since < UnreadableLimit
+			? previous with { Stale = true, UnreadableSince = since }
+			: new ZoomSnapshot
+			{
+				Observed = true,
+				Status = ZoomStatus.ControlsHidden,
+				Call = previous.Call,
+				Stale = true,
+				UnreadableSince = since,
+			};
+	}
+
 	private static (ZoomSnapshot, IReadOnlyList<CallTransition>) ContinueCall(
 		ZoomSnapshot previous, CallRecord call, ZoomReading reading, DateTimeOffset now, List<CallTransition> transitions)
 	{
 		var sameMeeting = reading.MeetingProcessId == call.ProcessId;
 		if (reading.ToolbarFailed)
 		{
-			return (previous with { Stale = true, GoneSince = null }, transitions);
+			return (Unreadable(previous with { GoneSince = null }, now), transitions);
 		}
 
+		previous = previous with { UnreadableSince = null };
 		if (sameMeeting && reading.ToolbarPresent && reading.Window != MeetingWindow.None)
 		{
 			return (InCall(reading, call), transitions);
@@ -74,7 +94,7 @@ public static class ZoomStateReader
 		if (reading.ToolbarFailed)
 		{
 			// Nothing was learned. Staying unobserved keeps a call found next from looking like a join.
-			return previous with { Stale = true };
+			return Unreadable(previous, now);
 		}
 
 		if (reading is { ToolbarPresent: true, MeetingProcessId: { } processId } && reading.Window != MeetingWindow.None)

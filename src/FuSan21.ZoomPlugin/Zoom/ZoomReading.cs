@@ -81,6 +81,9 @@ public sealed record ZoomSnapshot
 	/// <summary>The values are from an earlier reading and must not be used to decide a press.</summary>
 	public bool Stale { get; init; }
 
+	/// <summary>Since when Zoom's controls could not be read, for the limit on old values.</summary>
+	public DateTimeOffset? UnreadableSince { get; init; }
+
 	public bool? Muted { get; init; }
 
 	public bool? VideoOn { get; init; }
